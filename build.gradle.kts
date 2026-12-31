@@ -68,7 +68,6 @@ val protocolTest by tasks.registering(JavaExec::class) {
 
 tasks.test { dependsOn(protocolTest) }
 
-
 val buildPlugin by tasks.registering(Zip::class) {
     dependsOn(tasks.jar, tasks.test)
     from(tasks.jar) { into("AgentPort/lib") }
@@ -79,6 +78,6 @@ val buildPlugin by tasks.registering(Zip::class) {
 tasks.register<JavaExec>("probeOpenCode") {
     dependsOn(tasks.testClasses)
     classpath = sourceSets.test.get().runtimeClasspath
-    mainClass.set("com.agentport.jetbrains.ProtocolCheck")
-    args("probe", providers.gradleProperty("opencode").orElse("").get())
+    mainClass.set("com.agentport.jetbrains.OpenCodeProbe")
+    args(providers.gradleProperty("opencode").orElse("").get())
 }

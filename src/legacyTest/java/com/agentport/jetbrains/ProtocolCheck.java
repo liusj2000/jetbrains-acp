@@ -23,7 +23,7 @@ public final class ProtocolCheck implements AcpClient.Listener {
     }
     @Override public void permission(String description, List<String> labels, Consumer<Integer> answer) {
         check(labels.get(0).contains("allow_once") && description.contains("edit"), "permission details");
-        answer.accept(-1);
+        answer.accept(description.contains("allow-test") ? 0 : -1);
     }
     @Override public void disconnected(String reason) { failures.add(reason); }
     private static void check(boolean condition, String message) {
@@ -33,7 +33,6 @@ public final class ProtocolCheck implements AcpClient.Listener {
     public static void main(String[] args) throws Exception {
         if (args.length > 0) {
             if ("fixture".equals(args[0])) fixture(args[1]);
-            else if ("probe".equals(args[0])) probe(args[1]);
             else throw new IllegalArgumentException("Unexpected test mode");
             return;
         }
@@ -174,27 +173,19 @@ public final class ProtocolCheck implements AcpClient.Listener {
         check("p".equals(str(answer, "id")) &&
                 "cancelled".equals(str(answer.getAsJsonObject("result").getAsJsonObject("outcome"), "outcome")),
                 "cancelled permission");
+        emit(obj("method", "session/request_permission", "id", 42, "params",
+                obj("sessionId", SESSION, "toolCall", obj("title", "edit allow-test"), "options", choices)));
+        JsonObject allowed = receive("");
+        JsonObject result = allowed.getAsJsonObject("result").getAsJsonObject("outcome");
+        check(allowed.get("id").getAsInt() == 42 && "selected".equals(str(result, "outcome"))
+                && "once".equals(str(result, "optionId")), "selected permission");
+        emit(obj("method", "fs/read_text_file", "id", 43, "params", obj("sessionId", SESSION)));
+        check(receive("").getAsJsonObject("error").get("code").getAsInt() == -32601, "unsupported capability");
         emit(obj("method", "session/update", "params", obj("sessionId", SESSION, "update",
                 obj("sessionUpdate", "tool_call", "title", "edit"))));
         check(!receive("session/cancel").has("id"), "notification should have no id");
         respond(prompt, obj("stopReason", "cancelled"));
         respond(receive("session/prompt"), obj("stopReason", "end_turn"));
         IN.readLine();
-    }
-
-    private static void probe(String executable) throws Exception {
-        Path cwd = Path.of("").toAbsolutePath();
-        ProcessBuilder pb = AgentCommand.builder(executable, cwd);
-        System.out.println(pb.command());
-        Listener probe = new Listener() {
-            public void update(JsonObject update) { }
-            public void permission(String description, List<String> labels, Consumer<Integer> reply) { reply.accept(-1); }
-            public void disconnected(String reason) { if (!reason.startsWith("Disconnected")) System.err.println(reason); }
-        };
-        try (AcpClient client = new AcpClient(pb.start(), probe, 45)) {
-            JsonObject result = client.start(cwd).get(95, TimeUnit.SECONDS);
-            System.out.println("ACP initialize + session/new OK, " + client.agentInfo()
-                    + ", models=" + client.models(result).names.size());
-        }
     }
 }

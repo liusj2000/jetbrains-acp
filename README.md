@@ -1,82 +1,61 @@
-# jetbrains-acp
+# AgentPort · OpenCode 2 ACP 兼容版
 
-> Free, open-source ACP client for all JetBrains IDEs — no subscription required.
+本分支 `2021` 面向 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。插件使用 IDEA 自带的 Swing 和 Gson，直接启动本地 OpenCode 2，以 UTF-8 通过标准输入、标准输出交换 ACP JSON-RPC 消息。无需 JetBrains AI 订阅、JCEF 或交互式控制台。
 
-[![Build](https://github.com/zekariasasaminew/jetbrains-acp/actions/workflows/build.yml/badge.svg)](https://github.com/zekariasasaminew/jetbrains-acp/actions/workflows/build.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![IDE: 2024.2+](https://img.shields.io/badge/IDE-2024.2%2B-blue)](https://www.jetbrains.com/idea/)
+| IDEA 版本 | 平台构建号 | 编译目标 | 安装包 |
+| --- | --- | --- | --- |
+| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.3.0-legacy.1.zip |
+| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.3.0-legacy.1.zip |
 
-Connect any [ACP-compatible](https://agentclientprotocol.com) AI coding agent — Claude Code, Gemini CLI, GitHub Copilot CLI, OpenAI Codex, OpenCode, and 20+ more — directly inside IntelliJ IDEA, PyCharm, WebStorm, GoLand, and every other JetBrains IDE.
+两个包使用相同插件 ID。每套 IDEA 只安装对应的一个。插件运行使用 IDE 的运行时，编译时才需要完整 JDK。IDEA、其 JVM 和 OpenCode 需要事先能在该机器上启动。未在 Windows 7 实机上验证这两套组合。
 
-## Why jetbrains-acp?
+## 安装和连接
 
-JetBrains recently launched official ACP support, but it requires **IDE 2025.3.2+** and a **JetBrains AI subscription (~$10/month)**. This plugin has no such restrictions.
+1. 使用上述 VxKex NEXT 发行版。若需校验安装包，可在 CMD 执行以下命令，正确的 SHA-256 为 `FA93BBE1F736AC98A914EDD21C813B71D392D3983F431E9C0E7ED0D68D7524F2`。插件不安装或修改系统兼容层。
+2. 用 `where opencode2` 和 `where opencode` 找到程序。给实际运行的 EXE 启用 VxKex。npm 的 CMD 包装器可能还会启动 Node 和原生程序。执行完整路径加 `--version` 核对 2.x，先完成模型和供应商配置。
+3. 在 IDEA 的 **Settings → Plugins → ⚙ → Install Plugin from Disk** 选择对应 ZIP，重启后打开可信项目，选择 **View → Tool Windows → AgentPort**。
+4. 点击 **…** 选择可执行文件，例如 `D:\Tools\OpenCode\opencode.exe`。只填写文件路径，插件自动附加 `acp`。留空时按 PATH 自动查找，优先查找 opencode2，然后查找 opencode。支持 EXE、CMD 和 BAT，使用 EXE 可减少中间进程。批处理路径包含 shell 特殊字符时请改用直接 EXE。
+5. 点击 **连接**。成功后面板显示协商的 ACP 版本和服务端返回的程序信息，并记住路径。确认显示 OpenCode 2.x。若同时装了 1.x 和 2.x，建议明确指定 2.x 的文件。协议版本 1 与应用版本 2.x 含义不同。
+6. 输入“只回复你好，不调用工具”，按 **Ctrl+Enter** 发送。Enter 换行。**停止** 通知 Agent 取消当前请求，**断开** 结束子进程，**清屏** 保留会话。可取消勾选附加文件路径。
 
-| Feature | jetbrains-acp | JetBrains Official ACP |
-|---------|:---:|:---:|
-| Minimum IDE version | **2024.2** | 2025.3.2 |
-| Subscription required | **No** | Yes (~$10/mo) |
-| ACP Registry browser | ✅ | ✅ |
-| npx agent auto-launch | ✅ | ✅ |
-| Agent thoughts / tool calls | ✅ | — |
-| Model selector | ✅ | — |
-| Open source | ✅ | ❌ |
-
-## Features
-
-- **ACP Registry browser** — browse and connect to 20+ agents from the official registry without pre-installation (uses `npx`)
-- **Multi-agent support** — auto-detects Claude Code, Gemini CLI, Copilot CLI, OpenCode, Codex, Goose, Aider, and more on your PATH
-- **Agent thoughts & tool calls** — see what the agent is thinking and which tools it calls, in real time
-- **Model selector** — switch models mid-session when the agent supports it
-- **Streaming responses** — output renders as it arrives, character by character
-- **Native Swing UI** — zero Electron, zero JCEF; feels like a first-party JetBrains tool
-
-## Requirements
-
-- Any JetBrains IDE **2024.2 or newer** (IntelliJ IDEA, PyCharm, WebStorm, GoLand, …)
-- **Node.js + npx** on your PATH if you want to use registry agents without pre-installing them
-- Or install any ACP agent manually:
-  - [Claude Code](https://github.com/anthropics/claude-code) — `npm install -g @anthropic-ai/claude-code`
-  - [Gemini CLI](https://github.com/google-gemini/gemini-cli) — `npm install -g @google/gemini-cli`
-  - [GitHub Copilot CLI](https://docs.github.com/en/copilot/github-copilot-in-the-cli) — via `gh extension install github/gh-copilot`
-  - [OpenCode](https://opencode.ai) — `npm install -g opencode-ai`
-  - [OpenAI Codex](https://github.com/openai/codex) — `npm install -g @openai/codex`
-
-## Installation
-
-### From JetBrains Marketplace *(coming soon)*
-
-Search for **"AgentPort"** in **Settings → Plugins → Marketplace**.
-
-### Manual install
-
-1. Download the latest `.zip` from [Releases](https://github.com/zekariasasaminew/jetbrains-acp/releases)
-2. In your IDE: **Settings → Plugins → ⚙ → Install Plugin from Disk…**
-3. Select the downloaded file and restart
-
-### Build from source
-
-```bash
-git clone https://github.com/zekariasasaminew/jetbrains-acp.git
-cd jetbrains-acp
-./gradlew buildPlugin          # output: build/distributions/*.zip
-./gradlew runIde               # launch a sandbox IDE to test
+```bat
+certutil -hashfile KexSetup_Release_1.2.3.2463_20261227_2020.exe SHA256
 ```
 
-## Quick start
+## 离线编译和实机检查
 
-1. Open the **AgentPort** tool window (View → Tool Windows → AgentPort)
-2. Select an agent from the dropdown — detected agents appear automatically
-3. Or click **Browse Registry…** to pick any agent from the ACP registry
-4. Type your prompt and press **Enter** (Shift+Enter for new line)
-5. Watch the agent think, call tools, and stream its response in real time
+在仓库根目录运行。下面的路径均为示例。脚本使用本机的 JDK、Windows PowerShell 和 IDEA 安装目录下的 lib，不下载依赖。第三个参数可选，指定后会在打包完成后启动实际 OpenCode 2，执行初始化和新建会话，不提交提示词。请从可信目录运行。
 
-## Contributing
+```bat
+set "JAVA_HOME=D:\Java\jdk-11"
+build-local.cmd 11 "D:\JetBrains\IntelliJ IDEA 2021.3" "D:\Tools\OpenCode\opencode.exe"
 
-All contributions are welcome — bug fixes, new features, tests, docs. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started.
+set "JAVA_HOME=D:\Java\jdk-17"
+build-local.cmd 17 "D:\JetBrains\IntelliJ IDEA 2023.3" "D:\Tools\OpenCode\opencode.exe"
+```
 
-Good first issues are labeled [`good first issue`](https://github.com/zekariasasaminew/jetbrains-acp/issues?q=label%3A%22good+first+issue%22).
+离线脚本输出到 `build\`。如仅检查握手，将对应 ZIP 解压到临时目录，用对应的运行时执行以下命令，IDEA 安装目录的 lib 提供 Gson。期望看到 `ACP initialize + session/new OK, OpenCode 2.x` 和可选模型数量。测试将创建一个空会话，权限请求一律取消。
 
-## License
+```bat
+set "IDE=D:\JetBrains\IntelliJ IDEA 2023.3"
+set "UNPACK=D:\Temp\AgentPort-test"
+"%JAVA_HOME%\bin\java.exe" -cp "%UNPACK%\AgentPort\lib\*;%IDE%\lib\*" com.agentport.jetbrains.OpenCodeProbe "D:\Tools\OpenCode\opencode.exe"
+```
 
-[MIT](LICENSE)
+## Gradle 构建
+
+使用 JDK 17 可交叉编译两版，单独编译 Java 11 版也可用 JDK 11。首次构建默认下载对应 IDEA Community SDK 和测试依赖。可加 `-Pidea213Home=...` 或 `-Pidea233Home=...` 指向已有的 IDEA 安装目录。ZIP 在 `build/jdk11/distributions` 或 `build/jdk17/distributions`。
+
+```bat
+gradlew.bat buildPlugin -PtargetJava=11
+gradlew.bat buildPlugin -PtargetJava=17
+gradlew.bat probeOpenCode -PtargetJava=17 "-Popencode=D:\Tools\OpenCode\opencode.exe"
+```
+
+## 协议范围和验收
+
+- 对照 OpenCode [v2.7.0 ACP 服务](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts) 和 [配置选项](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/config-option.ts)。支持 initialize、session/new、session/prompt、session/update、session/request_permission、session/cancel 和 session/set_config_option 模型选择。兼容只返回 models 的旧式 session/set_model。
+- 新建会话使用当前项目的绝对路径。支持中文流式文本、工具标题和思考状态。确认权限时显示工具详情和原始选项，默认取消，关闭对话框也取消。未向代理声明 IDE 端的文件和终端能力。OpenCode 自身可按其权限策略直接操作磁盘、运行命令。仅在受信任的项目中运行，编辑前保存文件并做好版本管理。
+- 兼容版代码位于 [src/legacy/java](src/legacy/java)，测试位于 [src/legacyTest/java](src/legacyTest/java)。保留上游 Kotlin 源码供后续移植，当前两个包聚焦本地 OpenCode 2，不包含上游在线注册表、其他代理预设和 IDE 内置差异写入界面。原版见 [main](https://github.com/liusj2000/jetbrains-acp/tree/main)。
+- 自动测试使用独立 Java 子进程模拟 ACP，覆盖启动参数、含空格和中文的路径、双向 UTF-8、标准错误大量输出、模型配置、权限允许和取消、会话隔离、取消后再发、错误、超时、退出清理和 Swing 初始化。只有 Windows 运行测试时才实际执行 CMD 包装器。
+- 实机验收建议分别在两版 IDEA 中验证一次握手、中文问答、模型切换、拒绝一次编辑、停止并再次发送。最后关闭项目确认没有残留的 OpenCode 进程。若握手失败，检查面板的启动路径、退出码和标准错误尾部，必要时查看 `%LOCALAPPDATA%\VxKex\Logs`。日志可能含本地路径或其他敏感信息，分享前请脱敏。
