@@ -1,0 +1,48 @@
+IDEA platform JDK 11
+PASS I01 native diff and editable draft isolated
+PASS I02 IDEA document command + native undo
+PASS E01 editor selection and open files
+PASS E02 another tab, separate composer and history, disposal
+PASS I03 AgentPortWindowFactory attached panel to real ContentManager with ToolWindow proxy
+OK (1 test)
+Linux JDK 11 OpenCode 2.4.2
+local model CANCEL user first text
+local model CANCEL user first text
+local model HELLO user first text
+local model HELLO user first text
+PASS E03 concurrent replies, separate histories
+local model MEMORY user first text
+PASS E04 cancel A leaves B running and remembers B history
+Linux JDK 11 OpenCode 2.7.0
+local model CANCEL user first text
+local model CANCEL user first text
+local model HELLO user first text
+local model HELLO user first text
+PASS E03 concurrent replies, separate histories
+local model MEMORY user first text
+local model HELLO user first text
+PASS E04 cancel A leaves B running and remembers B history
+IDEA platform JDK 17
+PASS I01 native diff and editable draft isolated
+PASS I02 IDEA document command + native undo
+PASS E01 editor selection and open files
+PASS E02 another tab, separate composer and history, disposal
+PASS I03 AgentPortWindowFactory attached panel to real ContentManager with ToolWindow proxy
+OK (1 test)
+Linux JDK 17 OpenCode 2.4.2
+local model CANCEL user first text
+local model CANCEL user first text
+local model HELLO user first text
+local model HELLO user first text
+PASS E03 concurrent replies, separate histories
+local model MEMORY user first text
+PASS E04 cancel A leaves B running and remembers B history
+Linux JDK 17 OpenCode 2.7.0
+local model CANCEL user first text
+local model CANCEL user first text
+local model HELLO user first text
+local model HELLO user first text
+PASS E03 concurrent replies, separate histories
+local model MEMORY user first text
+local model HELLO user first text
+PASS E04 cancel A leaves B running and remembers B history

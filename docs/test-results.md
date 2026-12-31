@@ -15,7 +15,30 @@
 | F21–F24 | 排队后接续、撤回后保留草稿、纯附件可发、第九个文件拒绝 |
 | F25–F27 | 复制的文件列表可贴入。停止和断开均保留待发草稿 |
 
-**测试边界**　模型端是独立的本地模拟服务，检查 OpenCode 2 发出的请求并返回可复现的 SSE。PDF 为传输测试数据。没有验证真实模型识图、PDF 理解、真实密钥登录或供应商限额。面板程序化驱动，未在完整 IDEA 桌面中人工操作。多标签并行、菜单布局、别名、计划展示、斜杠命令实际执行、选区与打开文件列表、完整 Win7 + VxKex NEXT 操作待实机验证。
+### 发布与实测结果
+
+[候选提交 cc01141](https://github.com/liusj2000/jetbrains-acp/commit/cc01141157cacd63438d94dfac39c61b48e21844) · [工作流 53002780928](https://github.com/liusj2000/jetbrains-acp/actions/runs/53002780928) · [预发布版](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.2-legacy.1)
+
+四个测试任务及发布任务均成功。两个系统、两套 IDEA 与 JDK 组合、两个 OpenCode 2 版本共 8 组，每组 53 项，累计通过 424 次联测。其中本版新增的 27 项执行 216 次。表中各数字均为通过次数。
+
+| 运行环境 | 基础 | IDEA 平台 | CLI 2.4.2 | CLI 2.7.0 | 日志 |
+| --- | --- | --- | --- | --- | --- |
+| Microsoft Windows Server 2025 / 2021.3 / JDK 11 | 37 | 未运行 | 53 | 53 | [摘要](test-logs/legacy421-windows-jdk11.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/53002780928/job/164113959312) |
+| Microsoft Windows Server 2025 / 2023.3 / JDK 17 | 37 | 未运行 | 53 | 53 | [摘要](test-logs/legacy421-windows-jdk17.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/53002780928/job/164113959269) |
+| Ubuntu 24.04 / 2021.3 / JDK 11 | 37 | 3 | 53 | 53 | [摘要](test-logs/legacy421-linux-jdk11.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/53002780928/job/164112888221) |
+| Ubuntu 24.04 / 2023.3 / JDK 17 | 37 | 3 | 53 | 53 | [摘要](test-logs/legacy421-linux-jdk17.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/53002780928/job/164112888828) |
+
+另外通过 6 项发布规则和 7 项缺失日志、错误版本等反向检查。Linux 本地另在两版 IDEA 平台验证选区、已打开文件和标签隔离。两组 JDK 分别配两版真实 CLI，验证并行会话及单独取消。见 [补测源码、复现步骤与日志](test-logs/legacy421-extra/README.md)。
+
+发布任务从同一轮测试提取两份 ZIP。下列 SHA-256 来自 GitHub 发布资产，两个 ZIP 的摘要已与 Windows 实际加载的候选包核对。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| [AgentPort-IDEA-2021.3-jdk11-0.4.2-legacy.1.zip](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.2-legacy.1/AgentPort-IDEA-2021.3-jdk11-0.4.2-legacy.1.zip) | `d52e75df7f62d04c4a21e3737a062347e8bc0b3173784876b3be71cb4653701b` |
+| [AgentPort-IDEA-2023.3-jdk17-0.4.2-legacy.1.zip](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.2-legacy.1/AgentPort-IDEA-2023.3-jdk17-0.4.2-legacy.1.zip) | `174a8b210d67e3a17c0e1c391e7274fcc38f0c563028e77b678632667e73362b` |
+| [SHA256SUMS.txt](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.2-legacy.1/SHA256SUMS.txt) | `6ad626932b3a017b0260564166210257190f4f13c6e2383af2245ef231b04851` |
+
+**测试边界**　模型端是独立的本地模拟服务，检查 OpenCode 2 发出的请求并返回可复现的 SSE。PDF 为传输测试数据。没有验证真实模型识图、PDF 理解、真实密钥登录或供应商限额。面板程序化驱动，未在完整 IDEA 桌面中人工操作。Windows 任务使用 Server 2025。完整 IDEA 的桌面快捷键路由、多标签并发修改同一文件、菜单布局、别名、计划展示、斜杠命令实际执行和 Win7 + VxKex NEXT 操作待实机验证。
 
 ## 0.4.1-legacy.5 · Windows 原生 OpenCode 2 联测
 
