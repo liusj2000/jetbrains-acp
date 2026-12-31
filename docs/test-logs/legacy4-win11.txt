@@ -1,0 +1,40 @@
+Windows JDK 11
+https://github.com/liusj2000/jetbrains-acp/actions/runs/52992575353/job/164078627764
+PASS D01 2 text snapshots, CRLF normalized, new file marked
+PASS D02 4 malformed/unsafe snapshots skipped
+PASS D03 3 blocks, all accepted
+PASS D04 middle deletion rejected
+PASS D05 all changes restored
+PASS D06 only deletion applied
+PASS D07 no-op has 0 blocks
+PASS D08 empty file and final newline preserved
+PASS D09 bounded LCS fallback
+PASS D10 1000 deterministic old/new round trips, seed 213233
+PASS P01 allow_once selected by kind
+PASS P02 modified draft cannot approve original
+PASS P03 reject_once or cancel
+PASS P04 no permanent approval
+PASS M01 second file stale, zero writes
+PASS M02 second write failed, first document restored
+PASS M03 duplicate path rejected before any additional write
+PASS M04 partial selection and manual draft applied to two memory documents
+PASS G01 UTF-8 BOM/CRLF validated, disk untouched
+PASS G02 存在未�?存的编辑，请先处�?�并�?新审查
+PASS G03 文件�?�读
+PASS G04 编辑器内容已�?�化，�?�止覆盖
+PASS G05 结果过大�?�?�空字符或无法按原编�?�?存
+PASS G06 �?盘文件已�?�化，请刷新�?��?新审查
+PASS G07 completed snapshot checked against new text
+PASS G08 文件�?在项目内
+PASS G09 �?止通过版本库目录或符�?�链接写入
+PASS G10 �?支�?网络路径或数�?��?
+PASS G11 新增�?删除或清空�?�能预览
+PASS G12 新增�?删除或清空�?�能预览
+PASS G13 目标�?是项目内的现有普通文件
+PASS G14 �?止通过版本库目录或符�?�链接写入
+PASS A01 command resolution, absolute override, shell guards
+PASS A02 handshake, UTF-8, stderr, model, session isolation, permissions, cancel, cleanup
+PASS A03 ACP diff preview rejected and completed update received
+PASS A04 timeout, exit, v1 and JSON-RPC error
+PASS A05 headless Swing panel initialized and disconnected
+BUILD SUCCESSFUL in 1m 55s

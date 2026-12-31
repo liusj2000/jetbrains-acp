@@ -2,6 +2,30 @@
 
 ## 0.4.1-legacy.4 自动构建与发布验证
 
+### GitHub Actions 发布实测
+
+2026-12-31，启用 Fork 工作流后，在 2021 分支通过提交 [c307791](https://github.com/liusj2000/jetbrains-acp/commit/c307791afb960a740cf4fefaf3e6e3e78eba5a75) 触发 [GitHub Actions 运行 52992575353](https://github.com/liusj2000/jetbrains-acp/actions/runs/52992575353)。四个测试任务均成功，随后发布任务成功，已生成 [v0.4.1-legacy.4 预发布版](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.1-legacy.4)。
+
+| 环境 | 测试结果 | 证据 |
+| --- | --- | --- |
+| Windows 托管运行器 / Java 11 | 37/37，含真实 CMD 包装器启动 | [日志摘要](test-logs/legacy4-win11.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52992575353/job/164078627764) |
+| Windows 托管运行器 / Java 17 | 37/37，含真实 CMD 包装器启动 | [日志摘要](test-logs/legacy4-win17.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52992575353/job/164078628045) |
+| Ubuntu 24.04 / Java 11 | 37 项基础、3 项平台、52 项 OpenCode 联测、13 项发布保护全部通过 | [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52992575353/job/164078627721) |
+| Ubuntu 24.04 / Java 17 | 37 项基础、3 项平台、52 项 OpenCode 联测全部通过 | [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52992575353/job/164078627250) |
+| 发布 | 两份 ZIP 校验通过，上传两个包和校验文件，已回读远程资产及版本 | [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52992575353/job/164079738832) |
+
+发布资产的 SHA-256 与本地复测包及由其生成的校验清单全部一致。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| [AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.4.zip](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.1-legacy.4/AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.4.zip) | `b14faa0b117bc10cf42bfe9c66ede49dcd7ad7c2edf970fcaeef14abd1ea1956` |
+| [AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.4.zip](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.1-legacy.4/AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.4.zip) | `717ea2ecaa21ca21f1b0d15f21c251a09d1c1d17d85c144fddf53c0ccba1cbd0` |
+| [SHA256SUMS.txt](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.1-legacy.4/SHA256SUMS.txt) | `b022c8055f5b8f784539cf6d8e8aadfc72338e709e4bd3bfa4d24d0069594a1e` |
+
+Windows 上运行了基础协议与 CMD 测试。真实 OpenCode 2.4.2、2.7.0 联测在 Linux 上使用模拟模型响应。Windows 7 SP1、指定 VxKex NEXT、图形界面完整交互和真实推理服务仍需按第 7 节验收。
+
+### 本地复测
+
 2026-12-31，在 Linux x86-64 上运行 [CI 构建脚本](../scripts/ci-linux.sh)，使用已下载且校验过 SHA-256 的 SDK 与 OpenCode 压缩包，本机 Gradle 8.13 代替联网下载的包装器。插件以 [0a3afea](https://github.com/liusj2000/jetbrains-acp/commit/0a3afeab2c4ce4f8f4b8d7e813d2c01c7fbab140) 为准。除版本和构建方式外沿用下文 .3 的用例。以下是本地复测记录，GitHub 托管环境的运行结果请以 [Actions](https://github.com/liusj2000/jetbrains-acp/actions) 为准。
 
 | 测试对象 | 基础 / 平台 | 真实 OpenCode 2.4.2 / 2.7.0 | 输出 |
