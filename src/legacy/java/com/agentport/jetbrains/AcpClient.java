@@ -1,0 +1,274 @@
+package com.agentport.jetbrains;
+
+import com.google.gson.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+
+/** One stdio process and one ACP session per connection. Swing never waits on a pipe. */
+final class AcpClient implements AutoCloseable {
+    interface Listener {
+        void update(JsonObject update);
+        void permission(String description, List<String> options, Consumer<Integer> answer);
+        void disconnected(String reason);
+    }
+
+    private final Listener listener;
+    private final Process process;
+    private final BufferedWriter writer;
+    private final AtomicInteger sequence = new AtomicInteger();
+    private final Map<Integer, CompletableFuture<JsonObject>> pending = new ConcurrentHashMap<>();
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final ExecutorService output = Executors.newSingleThreadExecutor(r -> daemon("writer", r));
+    private final StringBuilder diagnostics = new StringBuilder();
+    private volatile String session;
+    private volatile String agent = "ACP";
+
+    String agentInfo() { return agent; }
+    private volatile String modelConfig;
+    private final long timeout;
+
+    AcpClient(Process process, Listener listener, long timeoutSeconds) {
+        this.process = process;
+        this.listener = listener;
+        this.timeout = timeoutSeconds;
+        writer = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
+        daemon("stderr", this::drain).start();
+        daemon("reader", this::read).start();
+    }
+
+    private static Thread daemon(String name, Runnable task) {
+        Thread thread = new Thread(task, "AgentPort " + name);
+        thread.setDaemon(true);
+        return thread;
+    }
+
+    static JsonObject obj(Object... pairs) {
+        JsonObject value = new JsonObject();
+        for (int i = 0; i < pairs.length; i += 2) {
+            String key = (String) pairs[i];
+            Object item = pairs[i + 1];
+            if (item instanceof JsonElement) value.add(key, (JsonElement) item);
+            else if (item instanceof Number) value.addProperty(key, (Number) item);
+            else value.addProperty(key, (String) item);
+        }
+        return value;
+    }
+
+    static String str(JsonObject o, String key) {
+        JsonElement e = o.get(key);
+        return e != null && e.isJsonPrimitive() ? e.getAsString() : "";
+    }
+
+    CompletableFuture<JsonObject> start(Path cwd) {
+        // No IDE filesystem/terminal capabilities. OpenCode operates its own tools.
+        JsonObject hello = obj("protocolVersion", 1, "clientCapabilities", obj(),
+                "clientInfo", obj("name", "AgentPort", "version", "0.3.0"));
+        return request("initialize", hello).thenCompose(result -> {
+            if (!"1".equals(str(result, "protocolVersion")))
+                throw new IllegalStateException("Unsupported ACP protocol version");
+            if (result.has("agentInfo") && result.get("agentInfo").isJsonObject()) {
+                JsonObject info = result.getAsJsonObject("agentInfo");
+                String version = str(info, "version");
+                agent = (str(info, "name") + " " + version).trim();
+                if (str(info, "name").equalsIgnoreCase("OpenCode") && version.matches("v?1[.].*"))
+                    throw new IllegalStateException("OpenCode 1 detected. Select the OpenCode 2 executable.");
+            }
+            return request("session/new", obj("cwd", cwd.toAbsolutePath().toString(), "mcpServers", new JsonArray()));
+        }).thenApply(result -> {
+            String id = str(result, "sessionId");
+            if (id.isBlank()) throw new IllegalStateException("Missing ACP sessionId");
+            session = id;
+            return result;
+        }).whenComplete((v, failure) -> {
+            if (failure != null) stop("ACP handshake failed: " + message(failure));
+        });
+    }
+
+    CompletableFuture<JsonObject> prompt(String text) {
+        JsonArray prompt = new JsonArray();
+        prompt.add(obj("type", "text", "text", text));
+        return request("session/prompt", obj("sessionId", session, "prompt", prompt));
+    }
+
+    void cancel() {
+        if (session != null) send(obj("jsonrpc", "2.0", "method", "session/cancel",
+                "params", obj("sessionId", session)));
+    }
+
+    static final class Models {
+        final Map<String, String> names = new LinkedHashMap<>();
+        String current = "";
+        void add(JsonArray options, String key) {
+            if (options == null) return;
+            for (JsonElement element : options) {
+                if (!element.isJsonObject()) continue;
+                JsonObject option = element.getAsJsonObject();
+                if (option.has("options") && option.get("options").isJsonArray())
+                    add(option.getAsJsonArray("options"), key);
+                String id = str(option, key);
+                String name = str(option, "name");
+                if (!id.isBlank()) names.put(id, name.isEmpty() ? id : name);
+            }
+        }
+    }
+
+    Models models(JsonObject state) {
+        Models result = new Models();
+        if (state.has("configOptions") && state.get("configOptions").isJsonArray()) {
+            for (JsonElement e : state.getAsJsonArray("configOptions")) {
+                JsonObject config = e.getAsJsonObject();
+                String key = str(config, "id");
+                if (key.isEmpty() || !("model".equals(str(config, "category")) || key.equals("model"))) continue;
+                if (!"select".equals(str(config, "type"))) continue;
+                result.add(config.getAsJsonArray("options"), "value");
+                if (!result.names.isEmpty()) {
+                    result.current = str(config, "currentValue");
+                    modelConfig = key;
+                    return result;
+                }
+            }
+        }
+        if (state.has("models") && state.get("models").isJsonObject()) {
+            JsonObject legacy = state.getAsJsonObject("models");
+            result.current = str(legacy, "currentModelId");
+            result.add(legacy.getAsJsonArray("availableModels"), "modelId");
+            modelConfig = null;
+        }
+        return result;
+    }
+
+    CompletableFuture<JsonObject> setModel(String id) {
+        String config = modelConfig;
+        return config == null
+            ? request("session/set_model", obj("sessionId", session, "modelId", id))
+            : request("session/set_config_option", obj("sessionId", session, "configId", config, "value", id));
+    }
+
+    private CompletableFuture<JsonObject> request(String method, JsonObject params) {
+        int id = sequence.incrementAndGet();
+        CompletableFuture<JsonObject> future = new CompletableFuture<>();
+        pending.put(id, future);
+        future.whenComplete((result, error) -> pending.remove(id));
+        if (closed.get()) future.completeExceptionally(new IOException("Disconnected"));
+        else {
+            send(obj("jsonrpc", "2.0", "id", id, "method", method, "params", params));
+            if (!"session/prompt".equals(method)) future.orTimeout(timeout, TimeUnit.SECONDS);
+        }
+        return future;
+    }
+
+    private void send(JsonObject msg) {
+        if (closed.get()) return;
+        try {
+            output.execute(() -> {
+                try {
+                    writer.write(msg.toString());
+                    writer.write('\n');
+                    writer.flush();
+                } catch (IOException ex) { stop(message(ex)); }
+            });
+        } catch (RejectedExecutionException ignored) { /* disconnected */ }
+    }
+
+    private void drain() {
+        try (Reader err = new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8)) {
+            char[] buffer = new char[1024];
+            int n;
+            while ((n = err.read(buffer)) >= 0) {
+                synchronized (diagnostics) {
+                    diagnostics.append(buffer, 0, n);
+                    if (diagnostics.length() > 2048) diagnostics.delete(0, diagnostics.length() - 2048);
+                }
+            }
+        } catch (IOException ignored) { /* process stopped */ }
+    }
+
+    private void read() {
+        try (BufferedReader input = new BufferedReader(
+                new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = input.readLine()) != null && !closed.get()) {
+                if (line.isBlank()) continue;
+                if (line.charAt(0) == '\ufeff') line = line.substring(1);
+                dispatch(JsonParser.parseString(line).getAsJsonObject());
+            }
+            stop("OpenCode closed stdout" + (process.isAlive() ? "" : " (exit " + process.exitValue() + ")"));
+        } catch (Exception ex) { stop("ACP input: " + message(ex)); }
+    }
+
+    private void dispatch(JsonObject msg) {
+        JsonElement id = msg.get("id");
+        if (!msg.has("method")) {
+            if (id == null || !id.isJsonPrimitive()) return;
+            CompletableFuture<JsonObject> future = pending.remove(id.getAsInt());
+            if (future == null) return;
+            if (msg.has("error") && msg.get("error").isJsonObject())
+                future.completeExceptionally(new IOException(str(msg.getAsJsonObject("error"), "message")));
+            else if (msg.has("result") && msg.get("result").isJsonObject())
+                future.complete(msg.getAsJsonObject("result"));
+            else future.complete(obj());
+            return;
+        }
+        String method = str(msg, "method");
+        JsonObject params = msg.has("params") && msg.get("params").isJsonObject()
+                ? msg.getAsJsonObject("params") : obj();
+        boolean sameSession = session != null && session.equals(str(params, "sessionId"));
+        if (id == null) {
+            if (sameSession && method.equals("session/update") && params.has("update"))
+                listener.update(params.getAsJsonObject("update"));
+            return;
+        }
+        if (!method.equals("session/request_permission")) {
+            send(obj("jsonrpc", "2.0", "id", id, "error", obj("code", -32601, "message", "Method not supported")));
+            return;
+        }
+        List<String> labels = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        if (sameSession && params.has("options") && params.get("options").isJsonArray()) {
+            for (JsonElement option : params.getAsJsonArray("options")) {
+                JsonObject o = option.getAsJsonObject();
+                if (str(o, "optionId").isEmpty()) continue;
+                labels.add(str(o, "name") + " (" + str(o, "kind") + ")");
+                keys.add(str(o, "optionId"));
+            }
+        }
+        Consumer<Integer> reply = index -> {
+            JsonObject outcome = index >= 0 && index < keys.size()
+                    ? obj("outcome", "selected", "optionId", keys.get(index)) : obj("outcome", "cancelled");
+            send(obj("jsonrpc", "2.0", "id", id, "result", obj("outcome", outcome)));
+        };
+        if (labels.isEmpty()) reply.accept(-1);
+        else listener.permission(String.valueOf(params.get("toolCall")), labels, reply);
+    }
+
+    static String message(Throwable ex) {
+        while (ex instanceof CompletionException && ex.getCause() != null) ex = ex.getCause();
+        if (ex instanceof TimeoutException) return "ACP request timed out";
+        return ex.getMessage() == null ? ex.toString() : ex.getMessage();
+    }
+
+    private void stop(String reason) {
+        if (!closed.compareAndSet(false, true)) return;
+        output.shutdownNow();
+        daemon("cleanup", () -> {
+            try {
+                process.descendants().forEach(child -> {
+                    try { child.destroyForcibly(); } catch (RuntimeException ignored) { }
+                });
+            } finally { if (process.isAlive()) process.destroyForcibly(); }
+        }).start();
+        synchronized (diagnostics) {
+            if (diagnostics.length() > 0) reason += "\n" + diagnostics.toString().trim();
+        }
+        listener.disconnected(reason);
+        for (CompletableFuture<JsonObject> f : pending.values()) f.completeExceptionally(new IOException(reason));
+    }
+
+    @Override public void close() { stop("Disconnected"); }
+}

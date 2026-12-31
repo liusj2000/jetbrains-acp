@@ -1,69 +1,84 @@
-plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.1.20"
-    id("org.jetbrains.intellij.platform") version "2.5.0"
-}
+plugins { java }
 
 group = "com.agentport"
-version = "0.1.0"
+version = "0.3.0-legacy.1"
 
-kotlin {
-    jvmToolchain(21)
+// Keep the upstream Kotlin sources for forward ports. Only the selected backport
+// is packaged here. Gradle's java plugin does not impose a minimum IDEA version.
+sourceSets {
+    main { java.setSrcDirs(listOf("src/legacy/java")) }
+    test { java.setSrcDirs(listOf("src/legacyTest/java")) }
 }
 
 repositories {
-    mavenCentral()
-    intellijPlatform {
-        defaultRepositories()
+    maven {
+        url = uri("https://www.jetbrains.com/intellij-repository/releases")
+        metadataSources { artifact() }
+        content { includeGroup("com.jetbrains.intellij.idea") }
     }
+    mavenCentral()
 }
+
+fun platform(version: String, local: String, suffix: String): FileCollection {
+    val home = providers.gradleProperty(local).orNull
+    if (home != null) return fileTree(file(home).resolve("lib")) { include("*.jar") }
+
+    val archive = configurations.create("ideaSdk$suffix") { isTransitive = false }
+    dependencies.add(archive.name, "com.jetbrains.intellij.idea:ideaIC:$version@zip")
+    val extract = tasks.register<Sync>("unpackIdea$suffix") {
+        from({ zipTree(archive.singleFile) }) { include("lib/*.jar") }
+        into(layout.buildDirectory.dir("idea$suffix"))
+    }
+    return files(extract).asFileTree.matching { include("lib/*.jar") }
+}
+
+val targetJava = providers.gradleProperty("targetJava").orElse("11").get().toInt()
+require(targetJava == 11 || targetJava == 17) { "Use -PtargetJava=11 or -PtargetJava=17" }
+val buildNumber = if (targetJava == 11) "213" else "233"
+val sdkVersion = if (targetJava == 11) "2021.3" else "2023.3"
+layout.buildDirectory.set(layout.projectDirectory.dir("build/jdk$targetJava"))
+
+val sdk = platform(sdkVersion, "idea" + buildNumber + "Home", buildNumber)
 
 dependencies {
-    implementation("com.agentclientprotocol:acp:0.16.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0")
-
-    intellijPlatform {
-        intellijIdeaCommunity("2024.3")
-        bundledPlugin("com.intellij.java")
-        pluginVerifier()
-        zipSigner()
-        instrumentationTools()
-    }
-
-    testImplementation("org.junit.jupiter:junit-jupiter:5.11.0")
-    testImplementation("io.mockk:mockk:1.13.13")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    compileOnly(sdk)
+    // At runtime use the Gson provided by the IDE, as in upstream RegistryClient.
+    testImplementation("com.google.code.gson:gson:2.8.9")
 }
 
-intellijPlatform {
-    pluginConfiguration {
-        id = "com.agentport.jetbrains-acp"
-        name = "AgentPort"
-        version = project.version.toString()
-        description = "Universal ACP client — connect any ACP agent to your JetBrains IDE."
-        changeNotes = "Initial release."
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.release.set(targetJava)
+    options.compilerArgs.add("-proc:none")
+}
 
-        ideaVersion {
-            sinceBuild = "242"
-        }
-
-        vendor {
-            name = "AgentPort"
-            url = "https://github.com/zekariasasaminew/jetbrains-acp"
-        }
-    }
-
-    signing {
-        certificateChain = providers.environmentVariable("CERTIFICATE_CHAIN")
-        privateKey = providers.environmentVariable("PRIVATE_KEY")
-        password = providers.environmentVariable("PRIVATE_KEY_PASSWORD")
-    }
-
-    publishing {
-        token = providers.environmentVariable("PUBLISH_TOKEN")
+tasks.processResources {
+    inputs.property("buildNumber", buildNumber)
+    filesMatching("META-INF/plugin.xml") {
+        filter { line -> line.replace("@BUILD@", buildNumber) }
     }
 }
 
-tasks.test {
-    useJUnitPlatform()
+val protocolTest by tasks.registering(JavaExec::class) {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.agentport.jetbrains.ProtocolCheck")
+    systemProperty("file.encoding", "UTF-8")
+}
+
+tasks.test { dependsOn(protocolTest) }
+
+
+val buildPlugin by tasks.registering(Zip::class) {
+    dependsOn(tasks.jar, tasks.test)
+    from(tasks.jar) { into("AgentPort/lib") }
+    archiveFileName.set("AgentPort-IDEA-$sdkVersion-jdk$targetJava-${project.version}.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+}
+
+tasks.register<JavaExec>("probeOpenCode") {
+    dependsOn(tasks.testClasses)
+    classpath = sourceSets.test.get().runtimeClasspath
+    mainClass.set("com.agentport.jetbrains.ProtocolCheck")
+    args("probe", providers.gradleProperty("opencode").orElse("").get())
 }
