@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 
-/** One stdio process and one ACP session per connection. Swing never waits on a pipe. */
+/** One stdio process and one active ACP session per connection. Swing never waits on a pipe. */
 final class AcpClient implements AutoCloseable {
     interface Listener {
         void update(JsonObject update);
@@ -32,6 +32,25 @@ final class AcpClient implements AutoCloseable {
     boolean isOpen() { return !closed.get(); }
     String agentInfo() { return agent; }
     private volatile String modelConfig;
+    private Path root;
+    private JsonObject capabilities = obj();
+    private final Set<String> used = ConcurrentHashMap.newKeySet();
+
+    static JsonObject child(JsonObject value, String name) {
+        return value.has(name) && value.get(name).isJsonObject() ? value.getAsJsonObject(name) : obj();
+    }
+
+    boolean supports(String name) {
+        switch (name) {
+            case "loadSession": return "true".equals(str(capabilities, name));
+            case "image":
+            case "embeddedContext": return "true".equals(str(child(capabilities, "promptCapabilities"), name));
+            default: return child(capabilities, "sessionCapabilities").has(name);
+        }
+    }
+
+    String sessionId() { return session; }
+    boolean used(String name) { return used.contains(name); }
     private final long timeout;
 
     AcpClient(Process process, Listener listener, long timeoutSeconds) {
@@ -69,7 +88,7 @@ final class AcpClient implements AutoCloseable {
     CompletableFuture<JsonObject> start(Path cwd) {
         // No IDE filesystem/terminal capabilities. OpenCode operates its own tools.
         JsonObject hello = obj("protocolVersion", 1, "clientCapabilities", obj(),
-                "clientInfo", obj("name", "AgentPort", "version", "0.4.1"));
+                "clientInfo", obj("name", "AgentPort", "version", "0.4.2"));
         return request("initialize", hello).thenCompose(result -> {
             if (!"1".equals(str(result, "protocolVersion")))
                 throw new IllegalStateException("Unsupported ACP protocol version");
@@ -80,21 +99,85 @@ final class AcpClient implements AutoCloseable {
                 if (str(info, "name").equalsIgnoreCase("OpenCode") && version.matches("v?1[.].*"))
                     throw new IllegalStateException("OpenCode 1 detected. Select the OpenCode 2 executable.");
             }
-            return request("session/new", obj("cwd", cwd.toAbsolutePath().toString(), "mcpServers", new JsonArray()));
-        }).thenApply(result -> {
-            String id = str(result, "sessionId");
-            if (id.isBlank()) throw new IllegalStateException("Missing ACP sessionId");
-            session = id;
-            return result;
+            root = cwd.toAbsolutePath().normalize();
+            capabilities = child(result, "agentCapabilities");
+            return newSession();
         }).whenComplete((v, failure) -> {
             if (failure != null) stop("ACP handshake failed: " + message(failure));
         });
     }
 
-    CompletableFuture<JsonObject> prompt(String text) {
+    private JsonObject projectParams() {
+        return obj("cwd", root.toString(), "mcpServers", new JsonArray());
+    }
+
+    CompletableFuture<JsonObject> newSession() {
+        return request("session/new", projectParams()).thenApply(result -> {
+            session = requireId(result);
+            return result;
+        });
+    }
+
+    private static String requireId(JsonObject result) {
+        String id = str(result, "sessionId");
+        if (id.isBlank()) throw new IllegalStateException("Missing ACP sessionId");
+        return id;
+    }
+
+    CompletableFuture<JsonObject> loadSession(String target) {
+        JsonObject params = projectParams();
+        params.addProperty("sessionId", target);
+        // OpenCode replays history BEFORE replying to session/load.
+        String previous = session;
+        session = target;
+        return request("session/load", params).whenComplete((v, failure) -> {
+            if (failure != null) session = previous;
+            else used.add("loadSession");
+        });
+    }
+
+    CompletableFuture<JsonObject> forkSession() {
+        JsonObject params = projectParams();
+        params.addProperty("sessionId", session);
+        return request("session/fork", params).thenCompose(result -> {
+            used.add("fork");
+            return loadSession(requireId(result));
+        });
+    }
+
+    CompletableFuture<JsonObject> deleteSession(String target) {
+        if (target.equals(session)) throw new IllegalArgumentException("不能删除当前会话");
+        return request("session/delete", obj("sessionId", target)).thenApply(result -> {
+            used.add("delete");
+            return result;
+        });
+    }
+
+    CompletableFuture<JsonObject> listSessions(String cursor) {
+        JsonObject params = obj("cwd", root.toString());
+        if (!cursor.isEmpty()) params.addProperty("cursor", cursor);
+        return request("session/list", params).thenApply(result -> {
+            used.add("list");
+            return result;
+        });
+    }
+
+    boolean sameProject(JsonObject entry) {
+        try { return root.equals(Path.of(str(entry, "cwd")).normalize()); }
+        catch (java.nio.file.InvalidPathException ignored) { return false; }
+    }
+
+    CompletableFuture<JsonObject> prompt(String text) { return prompt(text, List.of()); }
+
+    CompletableFuture<JsonObject> prompt(String text, List<Attachment> attachments) {
         JsonArray prompt = new JsonArray();
         prompt.add(obj("type", "text", "text", text));
-        return request("session/prompt", obj("sessionId", session, "prompt", prompt));
+        for (Attachment item : attachments) prompt.add(item.block);
+        return request("session/prompt", obj("sessionId", session, "prompt", prompt)).thenApply(result -> {
+            if ("end_turn".equals(str(result, "stopReason")))
+                for (Attachment item : attachments) used.add(item.image ? "image" : "embeddedContext");
+            return result;
+        });
     }
 
     void cancel() {
@@ -104,7 +187,7 @@ final class AcpClient implements AutoCloseable {
 
     static final class Models {
         final Map<String, String> names = new LinkedHashMap<>();
-        String current = "";
+        String current = "", configId = "";
         void add(JsonArray options, String key) {
             if (options == null) return;
             for (JsonElement element : options) {
@@ -119,21 +202,31 @@ final class AcpClient implements AutoCloseable {
         }
     }
 
-    Models models(JsonObject state) {
+    static Models choices(JsonObject state, String category) {
         Models result = new Models();
         if (state.has("configOptions") && state.get("configOptions").isJsonArray()) {
             for (JsonElement e : state.getAsJsonArray("configOptions")) {
                 JsonObject config = e.getAsJsonObject();
                 String key = str(config, "id");
-                if (key.isEmpty() || !("model".equals(str(config, "category")) || key.equals("model"))) continue;
+                if (key.isEmpty() || !(category.equals(str(config, "category")) || key.equals(category)
+                        || category.equals("thought_level") && key.equals("effort"))) continue;
                 if (!"select".equals(str(config, "type"))) continue;
                 result.add(config.getAsJsonArray("options"), "value");
                 if (!result.names.isEmpty()) {
                     result.current = str(config, "currentValue");
-                    modelConfig = key;
+                    result.configId = key;
                     return result;
                 }
             }
+        }
+        return result;
+    }
+
+    Models models(JsonObject state) {
+        Models result = choices(state, "model");
+        if (!result.names.isEmpty()) {
+            modelConfig = result.configId;
+            return result;
         }
         if (state.has("models") && state.get("models").isJsonObject()) {
             JsonObject legacy = state.getAsJsonObject("models");
@@ -148,7 +241,11 @@ final class AcpClient implements AutoCloseable {
         String config = modelConfig;
         return config == null
             ? request("session/set_model", obj("sessionId", session, "modelId", id))
-            : request("session/set_config_option", obj("sessionId", session, "configId", config, "value", id));
+            : configure(config, id);
+    }
+
+    CompletableFuture<JsonObject> configure(String config, String id) {
+        return request("session/set_config_option", obj("sessionId", session, "configId", config, "value", id));
     }
 
     private CompletableFuture<JsonObject> request(String method, JsonObject params) {
