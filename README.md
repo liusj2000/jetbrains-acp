@@ -1,13 +1,13 @@
 # AgentPort · OpenCode 2 ACP 兼容版
 
-[设计说明](docs/design.md) · [问题原因、解决措施与回归记录](docs/issues.md)
+[预发布安装包与 SHA-256](releases/v0.4.1-legacy.3/README.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
 
 本分支 `2021` 面向 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。插件使用 IDEA 自带的 Swing 和 Gson，直接启动本地 OpenCode 2，以 UTF-8 通过标准输入、标准输出交换 ACP JSON-RPC 消息。无需 JetBrains AI 订阅、JCEF 或交互式控制台。
 
 | IDEA 版本 | 平台构建号 | 编译目标 | 安装包 |
 | --- | --- | --- | --- |
-| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.3.0-legacy.1.zip |
-| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.3.0-legacy.1.zip |
+| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.3.zip |
+| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.3.zip |
 
 两个包使用相同插件 ID。每套 IDEA 只安装对应的一个。插件运行使用 IDE 的运行时，编译时才需要完整 JDK。IDEA、其 JVM 和 OpenCode 需要事先能在该机器上启动。未在 Windows 7 实机上验证这两套组合。
 
@@ -24,6 +24,20 @@
 certutil -hashfile KexSetup_Release_1.2.3.2463_20261227_2020.exe SHA256
 ```
 
+## 审查 OpenCode 的修改
+
+希望编辑前弹出权限请求时，按 [OpenCode 2 的权限规则](https://github.com/anomalyco/opencode/blob/v2.7.0/services/site/src/docs/content/permissions.mdx) 在现有 opencode.jsonc 的 permissions 数组里合并下面一项。保留现有的限制规则，并注意最后一条匹配规则生效，不要覆盖本来要拒绝的路径。此配置针对 edit、write、patch 等编辑动作，无法拦截任意 shell 命令。
+
+```json
+{ "action": "edit", "resource": "*", "effect": "ask" }
+```
+
+- **写入前审查**　收到带 diff 的权限请求时，左侧是原文，右侧是可编辑草稿。可以按原文行号逐段采用、还原，也可以直接编辑右侧。切换文件会保留本窗口内的草稿。手工修改后若重新分段，将先要求确认。
+- **原样允许 OpenCode 执行一次**　让 Agent 执行整次工具调用，包括未在预览中列出的行为。出现手工修改或未解析的差异时禁止原样放行。此操作不进入 IDEA 的撤销栈。
+- **IDEA 写入并拒绝原请求**　只写入已浏览、通过校验且内容有变化的已存在文本文件。确认前会列出实际路径。插件拒绝原工具调用，因此 OpenCode 可能报告本轮取消。以编辑器和磁盘的结果为准，可以重新提问让 Agent 读取现状。在编辑器中按 Ctrl+Z 撤销 IDE 写入。
+- **事后审查**　工具已经执行并提供完成差异时，点击“变更”检查最近 16 个快照。要撤回部分修改，先还原对应段，再选择“IDEA 应用审查结果”。关闭窗口不撤销已经发生的操作。清屏会清除这份变更列表。
+- **边界**　新增、删除、清空提案仅预览，交给 OpenCode 整次执行或拒绝。缺少结构化 diff 时无法逐段审查。文件存在未保存编辑、基线冲突、只读或路径越界时，IDEA 拒绝写入。多文件保存不具备磁盘级原子性。
+
 ## 离线编译和实机检查
 
 在仓库根目录运行。下面的路径均为示例。脚本使用本机的 JDK、Windows PowerShell 和 IDEA 安装目录下的 lib，不下载依赖。第三个参数可选，指定后会在打包完成后启动实际 OpenCode 2，执行初始化和新建会话，不提交提示词。请从可信目录运行。
@@ -36,7 +50,7 @@ set "JAVA_HOME=D:\Java\jdk-17"
 build-local.cmd 17 "D:\JetBrains\IntelliJ IDEA 2023.3" "D:\Tools\OpenCode\opencode.exe"
 ```
 
-离线脚本输出到 `build\`。如仅检查握手，将对应 ZIP 解压到临时目录，用对应的运行时执行以下命令，IDEA 安装目录的 lib 提供 Gson。期望看到 `ACP initialize + session/new OK, OpenCode 2.x` 和可选模型数量。测试将创建一个空会话，权限请求一律取消。
+离线脚本输出到 `build\`。如仅检查握手，将对应 ZIP 解压到临时目录，用对应的运行时执行以下命令，IDEA 安装目录的 lib 提供 Gson。期望看到 `ACP initialize + session/new OK, OpenCode 2.x` 和可选模型数量。测试将创建一个空会话，权限请求一律取消。若出现 No models are available，请先检查该 EXE 读取的 OpenCode 配置中是否有可用模型。探针不会向模型发请求，真实推理仍需用一次对话确认。
 
 ```bat
 set "IDE=D:\JetBrains\IntelliJ IDEA 2023.3"
@@ -58,6 +72,6 @@ gradlew.bat probeOpenCode -PtargetJava=17 "-Popencode=D:\Tools\OpenCode\opencode
 
 - 对照 OpenCode [v2.7.0 ACP 服务](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts) 和 [配置选项](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/config-option.ts)。支持 initialize、session/new、session/prompt、session/update、session/request_permission、session/cancel 和 session/set_config_option 模型选择。兼容只返回 models 的旧式 session/set_model。
 - 新建会话使用当前项目的绝对路径。支持中文流式文本、工具标题和思考状态。确认权限时显示工具详情和原始选项，默认取消，关闭对话框也取消。未向代理声明 IDE 端的文件和终端能力。OpenCode 自身可按其权限策略直接操作磁盘、运行命令。仅在受信任的项目中运行，编辑前保存文件并做好版本管理。
-- 兼容版代码位于 [src/legacy/java](src/legacy/java)，测试位于 [src/legacyTest/java](src/legacyTest/java)。保留上游 Kotlin 源码供后续移植，当前两个包聚焦本地 OpenCode 2，不包含上游在线注册表、其他代理预设和 IDE 内置差异写入界面。原版见 [main](https://github.com/liusj2000/jetbrains-acp/tree/main)。
+- 兼容版代码位于 [src/legacy/java](src/legacy/java)，测试位于 [src/legacyTest/java](src/legacyTest/java)。保留上游 Kotlin 源码供后续移植，当前两个包聚焦本地 OpenCode 2，提供 IDEA 原生可编辑差异窗口，不包含在线注册表和其他代理预设。原版见 [main](https://github.com/liusj2000/jetbrains-acp/tree/main)。
 - 自动测试使用独立 Java 子进程模拟 ACP，覆盖启动参数、含空格和中文的路径、双向 UTF-8、标准错误大量输出、模型配置、权限允许和取消、会话隔离、取消后再发、错误、超时、退出清理和 Swing 初始化。只有 Windows 运行测试时才实际执行 CMD 包装器。
 - 实机验收建议分别在两版 IDEA 中验证一次握手、中文问答、模型切换、拒绝一次编辑、停止并再次发送。最后关闭项目确认没有残留的 OpenCode 进程。若握手失败，检查面板的启动路径、退出码和标准错误尾部，必要时查看 `%LOCALAPPDATA%\VxKex\Logs`。日志可能含本地路径或其他敏感信息，分享前请脱敏。

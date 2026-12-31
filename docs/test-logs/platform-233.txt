@@ -1,0 +1,5 @@
+PASS I01 native diff and editable draft isolated
+PASS I02 IDEA document command + native undo
+PASS I03 AgentPortWindowFactory attached panel to real ContentManager with ToolWindow proxy
+Time: 12.21
+OK (1 test)

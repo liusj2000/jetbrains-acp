@@ -1,0 +1,151 @@
+# AgentPort 0.4.1-legacy.3 · OpenCode 2 ACP 测试报告
+
+2026-12-31 · 分支 [2021](https://github.com/liusj2000/jetbrains-acp/tree/2021) · [受测代码 d13b0cc](https://github.com/liusj2000/jetbrains-acp/commit/d13b0cc4e4a5440730c3ba9bba498a3dbac7f6f6) · [设计](design.md) · [问题与措施](issues.md) · [安装说明](../README.md)
+
+## 1. 结论和证据
+
+Linux x86-64 上，两版插件各与两个真实 OpenCode CLI 版本完成联测。**每组 18 项 ACP 检查和 8 项面板检查通过，共 104 次通过，覆盖 26 个检查点。** 四组重复执行，不能按 104 种功能理解。原生差异与撤销另用两版 IDEA 无界面测试框架验证。Windows 7、VxKex、完整图形界面和生产模型服务保留实机验收项。
+
+| IDEA Community SDK / 运行时 | OpenCode CLI | 协议与文件 | Swing 操作 |
+| --- | --- | --- | --- |
+| IC-213.5744.223 / Temurin 11.0.33.1 | 2.4.2 | [18/18](test-logs/jdk11-opencode-242.txt) | [8/8](test-logs/panel11-242.txt) |
+| IC-213.5744.223 / Temurin 11.0.33.1 | 2.7.0 | [18/18](test-logs/jdk11-opencode-270.txt) | [8/8](test-logs/panel11-270.txt) |
+| IC-233.11799.241 / Temurin 17.0.21.1 | 2.4.2 | [18/18](test-logs/jdk17-opencode-242.txt) | [8/8](test-logs/panel17-242.txt) |
+| IC-233.11799.241 / Temurin 17.0.21.1 | 2.7.0 | [18/18](test-logs/jdk17-opencode-270.txt) | [8/8](test-logs/panel17-270.txt) |
+
+| 独立检查 | 2021.3 / JDK 11 | 2023.3 / JDK 17 |
+| --- | --- | --- |
+| Gradle 8.13 buildPlugin 与 Java 回归 | [成功，37/37](test-logs/java11-target.txt) | [成功，37/37](test-logs/java17-target.txt) |
+| IDEA BasePlatformTestCase，每版 1 个 JUnit 方法、3 个检查点 | [3/3](test-logs/platform-213.txt) | [3/3](test-logs/platform-233.txt) |
+| ZIP 和内层 JAR 完整性、插件入口与图标、class 主版本 | 21 个类均为 55，范围 213 至 213.* | 21 个类均为 61，范围 233 至 233.* |
+
+日志保留各检查点输出与构建或 JUnit 结论。平台运行时的非致命告警见 [P20](issues.md)。未将 Linux 构建计作 Windows CI。
+
+**测试边界**　[启动脚本](../scripts/test_opencode.py) 为每轮创建独立目录、配置、数据库、Java 首选项和带空格的中文项目。插件通过标准管道启动真实的 `opencode acp`。模型端由 127.0.0.1 随机端口的确定性 SSE 服务返回分块文本或工具调用。没有连接个人账号、外部推理服务或真实大模型。会话历史、模型路由、权限请求、工具执行与磁盘结果由真实 CLI 和插件完成。仅在测试进程设置 `OPENCODE_FLAGS=-full_codemode` 以固定 read、edit、write 测试路径。默认模式下任意其他工具、多步自主规划和真实模型回答质量不在本轮结论内。
+
+## 2. ACP 与 OpenCode 2 功能
+
+[LiveAcp.java](../src/legacyTest/java/com/agentport/jetbrains/LiveAcp.java) 使用插件 JAR 建立会话，起始文件为 `Radio.txt`，内容为 `timeout=1000` 加换行。策略默认拒绝，允许读取，编辑需询问。表中实际结果在四组均成立。编号按测试目标分配，表格按执行次序排列。
+
+| 编号 | 操作和预期 | 实际结果 |
+| --- | --- | --- |
+| L01 | 启动 CLI，执行 initialize 和 session/new，检查版本和会话 | 分别返回 OpenCode 2.4.2、2.7.0，sessionId 非空 |
+| L02 | 读取两种测试模型 | 包含 test/first 和 test/second |
+| L03 | 发送中文，检查分块拼接与 UTF-8 | 收到“你好，电台 🌊” |
+| L04 | 在同一会话追问，让服务查找上轮回答 | 收到 HISTORY_OK |
+| L05 | 用 session/set_config_option 切到 second，验证服务实际接到的模型 | ACP 当前值正确，服务返回 MODEL_OK |
+| L06 | 切换到不存在的 test/missing，应报错并保留之前选择 | 请求失败，连接仍可用，下一轮仍使用 second |
+| L07 | 请求 read 工具，要求模型端从工具结果读到原值 | 收到工具事件和 READ_OK |
+| L08a | 发起编辑并拒绝，核对本轮停止原因 | stopReason 为 cancelled |
+| L08 | 核实预览路径、原值 1000、新值 3000，拒绝一次后检查文件 | 匹配差异，文件仍为 1000 |
+| L09 | 再次发起同一修改，选择 allow_once | 文件变为 3000 |
+| L10 | 检查 completed 的 tool_call_update，验证事后快照 | 路径与修改前后完整文本均相符 |
+| L15 | 发起新增 New.txt，检查新增标志并取消 | 收到新增差异，文件未创建 |
+| L16 | 对 3000 → 5000 的请求，先校验，再用测试代码模拟本地写入 2000，拒绝原请求 | 文件保留 2000，原提案未覆盖 |
+| L11 | 服务发 WAIT 后暂停 25 秒，收到首段后发 session/cancel | 15 秒内取得 cancelled |
+| L12 | 在同一会话再次提问 | 收到 RESUMED |
+| L17 | 再读 L16 的文件确认原请求未在后续回合重放 | 仍为 2000 |
+| L13 | 关闭客户端，等待子进程 | 10 秒内退出 |
+| L14 | 启动新进程和会话再提问 | 会话 ID 改变，收到 RESUMED |
+
+L16 用临时文件写入模拟用户提交草稿。I01 和 I02 单独验证 IDEA 的原生文档路径。两者尚未通过同一次图形操作连起来。选择“IDEA 写入并拒绝原请求”后，OpenCode 显示取消并不表示本地改动已撤销，应核对文件内容。
+
+## 3. 面板和原生差异
+
+[PanelAcp.java](../src/legacyTest/java/com/agentport/jetbrains/PanelAcp.java) 在 Swing 事件线程操作实际 AgentPortPanel 控件，读取文本和按钮状态。脚本替代模态审查窗口作出决定，未验证显示器上的字形和鼠标操作。
+
+| 编号 | 操作和预期 | 四组实际结果 |
+| --- | --- | --- |
+| S01 | 填写执行路径并点击连接 | 已建立会话，模型列表可见，允许发送 |
+| S02 | 输入中文并发送 | 历史包含完整中文和表情，输入清空 |
+| S03 | 下拉框选第二个模型并发送 | 供应商端确认收到 second |
+| S04 | 请求读取 Radio.txt | 工具标题与 READ_OK 进入历史 |
+| S05 | 回调拒绝第一次编辑 | 回调一次，文件保留 1000 |
+| S06 | 允许一次，再点“变更” | 文件变为 3000，事后快照进入审查回调 |
+| S07 | 流式生成中点停止 | 显示已取消，可再次发送，停止按钮禁用 |
+| S08 | 点击断开 | 路径框可编辑，发送禁用 |
+
+[PlatformCheck.java](../src/platformTest/java/com/agentport/jetbrains/PlatformCheck.java) 启动实际 IDEA 测试平台，使用临时项目，不加载已安装的第三方插件。
+
+| 编号 | 操作和预期 | 两平台实际结果 |
+| --- | --- | --- |
+| I01 | 建立原生 DiffRequestPanel 和可编辑右侧，改草稿 | 组件存在，草稿可写，草稿改为 2000 时源文档仍为 1000 |
+| I02 | 用 WriteCommandAction 写入，调用 UndoManager | 写入 2000，可撤销，恢复到 1000 |
+| I03 | 将窗口工厂挂到真实 ContentManager，ToolWindow 由代理提供 | 恰好挂入一个 AgentPortPanel，释放成功 |
+
+## 4. 异常与保护回归
+
+[ReviewCheck](../src/legacyTest/java/com/agentport/jetbrains/ReviewCheck.java) 与 [ProtocolCheck](../src/legacyTest/java/com/agentport/jetbrains/ProtocolCheck.java) 随构建执行。以下各项两个目标均通过。A 组使用模拟协议对端，可注入故障和错误会话。
+
+| 编号 | 输入或故障 | 预期及实际观察 |
+| --- | --- | --- |
+| D01、D02 | 中文路径、CRLF、新文件，缺字段、空字符、超长内容、换行路径 | 解析 2 份有效快照，跳过 4 份异常快照 |
+| D03 至 D06 | 三段替换、删除、增加，分别全部采用、排除删除、全部还原、仅删除 | 四种结果逐字匹配 |
+| D07、D08 | 相同文本、空文档及尾换行变化 | 相同文本无块，边界和尾换行正确 |
+| D09、D10 | 两份各 1100 行的不同文本，种子 213233 随机生成 1000 对文本 | 大输入退为整块，随机样本全选和全拒均能重建目标 |
+| P01 至 P04 | 选项乱序、手改草稿、缺拒绝选项、仅永久许可 | 按 kind 找允许一次，手改后禁止批准原案，无合适选项则取消，未自动永久授权 |
+| M01 至 M04 | 内存文档中第二文件过期、第二次写失败、重复路径、两文件部分采用 | 分别零写入、回滚首文档、拒绝重复、按选段与草稿写入。未验证多文件磁盘原子性 |
+| G01 至 G04 | UTF-8 BOM 与 CRLF、未保存、只读、编辑器变化 | 正常校验不碰磁盘，后三项分别拒绝 |
+| G05 至 G07 | ASCII 无法保存中文，磁盘内容变化，事后快照 | 前两项拒绝，事后按新文本核对成功 |
+| G08 至 G10 | 项目外路径、.git/config、数据流路径 | 三种目标均拒绝 |
+| G11 至 G14 | 新增、清空、文件缺失、符号链接 | 新增与清空只预览，其余拒绝。两组均实际创建并测试了链接 |
+| A01 | PATH 候选、显式覆盖、特殊字符和命令组装 | 解析与保护通过，Linux 未执行 Windows 的 CMD |
+| A02、A03 | 独立进程交换中文、批量 stderr、会话和权限消息、取消与变更 | 双向通信通过，过滤无关会话，拒绝预览并接收完成通知，进程清理成功 |
+| A04、A05 | 握手超时、退出、OpenCode 1.x、JSON-RPC 错误、无界面 Swing 生命周期 | 错误按预期报告，面板初始化和断开成功 |
+
+## 5. 从最终 ZIP 运行 OpenCodeProbe
+
+对两份交付 ZIP 解压得到的 JAR 分别搭配两版 CLI，在空临时目录禁用远程模型列表抓取。用 [README 诊断命令](../README.md) 的同一入口运行，不提交任何提示词。以下为独立检查，不计入 104 次联测。[八次进程输出摘要](test-logs/probes.txt) 中 242 表示 2.4.2，270 表示 2.7.0。
+
+| 编号 | 前置条件和预期 | 四组实际结果 |
+| --- | --- | --- |
+| H01 | 空模型列表且无模型配置，应明确报告无法建会话 | 4 次均返回 No models are available，退出码 1，符合预期 |
+| H02 | 在独立配置里声明一个 test/first 模型，应能建会话 | 4 次均报告 initialize + session/new OK、models=1，退出码 0 |
+
+诊断仅验证启动、协议初始化和会话创建。H02 使用未提供推理的本地地址，握手成功不能证明模型鉴权或推理服务可用。
+
+## 6. Linux 复现步骤
+
+准备 Python 3、目标 JDK、对应 IDEA Community 完整 SDK（含测试框架与 JNA）、两个版本独立的 OpenCode 原生执行文件。以下命令在仓库根目录执行。版本 17 对应 233，修改下方四个变量即可复测。已安装 Gradle 8.13 时亦可用其替换包装器。
+
+```bash
+export JAVA_HOME=/path/to/jdk-11
+export PATH="$JAVA_HOME/bin:$PATH"
+IDEA_HOME=/path/to/idea-2021.3
+V=11
+BUILD=213
+./gradlew buildPlugin "-PtargetJava=$V" "-Pidea${BUILD}Home=$IDEA_HOME"
+CP="build/jdk$V/libs/*:build/jdk$V/classes/java/test:$IDEA_HOME/lib/*"
+for OC in /path/to/2.4.2/opencode /path/to/2.7.0/opencode
+do
+  python3 scripts/test_opencode.py "$JAVA_HOME/bin/java" "$OC" "$CP" core
+  python3 scripts/test_opencode.py "$JAVA_HOME/bin/java" "$OC" "$CP" panel
+done
+bash scripts/test_platform.sh "$V" "$IDEA_HOME"
+```
+
+若 Gradle 或任一进程退出失败，应先保留首个异常和 stderr。每个版本逐项核对上表编号，缺项要记为未执行。脚本会清理临时工作区，切勿将 LiveAcp 或 PanelAcp 直接指向工作项目。
+
+| 交付文件 | SHA-256 |
+| --- | --- |
+| AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.3.zip | `dda6bab6ca9c141cc852a549c5a3fa7d321beb0a142a4fae5f2dfd073780c533` |
+| AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.3.zip | `32062848e152a043f9d8b972b381bca3808a6a6787b996005b10967ade4b131f` |
+
+以上校验值对应这次实际测试的归档。重新打包可能改变时间戳。已对再次构建的两个包逐项解压比对，内层各条目的内容相同。
+
+## 7. Windows 7 实机验收单
+
+限定 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。当前测试机是 Linux，以下各项未执行。使用一次性项目，配置 edit 询问且禁止额外命令。记录 IDEA Build、运行时、OpenCode 版本、模型、时间和脱敏的异常摘要。
+
+| 编号 | 场景及判据 | 213 | 233 |
+| --- | --- | --- | --- |
+| W01 | 核对 ZIP 和 VxKex 校验值，启动 IDE 和真实 EXE，确认 --version 为 2.x | 待测 | 待测 |
+| W02 | 中文带空格的路径依次试 EXE、npm CMD，Probe 能建会话，无缺失 API 提示 | 待测 | 待测 |
+| W03 | 从磁盘安装 ZIP，重启打开工具窗口，显示正常，手选路径重连可复用 | 待测 | 待测 |
+| W04 | 实际模型发送中文、切换模型、停止长回答，再次发送，确认鉴权和流式显示 | 待测 | 待测 |
+| W05 | 请求更改 Radio.txt 的三处值，关闭授权框，原文件不变。再允许一次，点“变更”查看事后差异 | 待测 | 待测 |
+| W06 | 在新请求中逐段采用和还原，右侧手改 2000，确认 IDEA 写入并拒绝原案。追问核对磁盘，再在编辑器 Ctrl+Z | 待测 | 待测 |
+| W07 | 双文件切换保留草稿，审查中外部改第二份文件。再次提交应报告冲突且首份文件不变 | 待测 | 待测 |
+| W08 | 测试 CRLF、带 BOM 和本地编码，验证中文往返、不可表示字符被拦截 | 待测 | 待测 |
+| W09 | 请求新增、删除、清空，确认本地只预览。检查无结构化 diff 时的普通权限框 | 待测 | 待测 |
+| W10 | 连接中关项目、授权中断开，检查无自动放行、无残留子进程。重新打开后可再次连接 | 待测 | 待测 |

@@ -3,7 +3,7 @@
 | 项目 | 约定 |
 | --- | --- |
 | 维护分支 | [2021](https://github.com/liusj2000/jetbrains-acp/tree/2021)，起点 [8742472](https://github.com/liusj2000/jetbrains-acp/commit/874247279b6bf5a8abb17002f02f03832e3a831f) |
-| 版本 | 0.3.0-legacy.1，2026-12-31 |
+| 版本 | 0.4.1-legacy.3，2026-12-31 |
 | 目标环境 | Windows 7 SP1 x64，VxKex NEXT [KexSetup_Release_1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020) |
 | 上层应用 | IntelliJ IDEA 2021.3.x 和 2023.3.x，使用各自的运行时 |
 | 协议基线 | OpenCode 2，[v2.7.0 服务实现](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts)，ACP protocolVersion 1 |
@@ -20,7 +20,7 @@
 | jdk11 | IDEA 2021.3 | 11 | 55 | 213 / 213.* |
 | jdk17 | IDEA 2023.3 | 17 | 61 | 233 / 233.* |
 
-本版只接入本地 ACP Agent。未移植在线注册表、其他 Agent 的预设、上游 IDE 差异写入、跨次会话恢复和终端托管。模型切换以 Agent 提供的选项为准。模式及推理强度选择尚未提供。
+本版只接入本地 ACP Agent。未移植在线注册表、其他 Agent 的预设、跨次会话恢复和终端托管。模型切换以 Agent 提供的选项为准。模式及推理强度选择尚未提供。
 
 ## 2. 模块和边界
 
@@ -31,6 +31,8 @@ flowchart TD
     C --> D["AgentCommand · 解析和启动"]
     D --> E["OpenCode 2 子进程"]
     C <--> F["AcpClient · 会话与请求"]
+    C --> I["ReviewDialog · 原生 Diff 编辑器"]
+    I --> J["ReviewTransaction · 校验和写命令"]
     F <-->|"UTF-8 JSON-RPC"| E
     E --> G["OpenCode 配置的模型服务"]
     E --> H["工作目录和本地工具"]
@@ -38,7 +40,7 @@ flowchart TD
 
 | 模块 | 职责与约束 |
 | --- | --- |
-| [AgentPortWindowFactory](../src/legacy/java/com/agentport/jetbrains/AgentPortWindowFactory.java) | 唯一使用 IntelliJ API 的适配层。取得项目根目录和当前文件路径，通过 ContentManager.getFactory 创建内容，注册释放回调。 |
+| [AgentPortWindowFactory](../src/legacy/java/com/agentport/jetbrains/AgentPortWindowFactory.java) | 工具窗口适配层。取得项目根目录和当前文件路径，通过 ContentManager.getFactory 创建内容，注册释放回调。 |
 | [AgentPortPanel](../src/legacy/java/com/agentport/jetbrains/AgentPortPanel.java) | 显示中文界面、流式输出、工具标题与权限选项。用连接代号过滤已断开的旧回调。只把成功连接的路径写到用户 Java Preferences。 |
 | [AgentCommand](../src/legacy/java/com/agentport/jetbrains/AgentCommand.java) | 解析绝对路径和 PATH，将当前项目设为工作目录，创建独立的标准输入、输出和错误管道。 |
 | [AcpClient](../src/legacy/java/com/agentport/jetbrains/AcpClient.java) | 管理一个进程、一个会话和多个在途请求。通过请求 ID 匹配响应、通过会话 ID 过滤通知。 |
@@ -81,7 +83,7 @@ sequenceDiagram
 每条消息占一行，使用 UTF-8，文本内部的换行由 JSON 编码。协议和进程诊断分别从 stdout 与 stderr 读取。以下示例省略换行符，ID 仅用于说明。
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"AgentPort","version":"0.3.0"}}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"AgentPort","version":"0.4.1"}}}
 ```
 
 ```json
@@ -120,3 +122,34 @@ sequenceDiagram
 正式构建用目标 IDEA 的 lib 编译，Gradle 参数为 -PtargetJava=11 或 17，离线入口为 build-local.cmd。检查 ZIP 顶层 AgentPort/lib、JAR 中的 META-INF/plugin.xml、图标、工厂类和所有 class 主版本。不得把 IntelliJ 编译接口、测试夹具或另一份 Gson 打进主包。
 
 实机验收要分别记录操作系统、VxKex 完整构建号、IDE Build、IDE Runtime、OpenCode --version 和可执行文件路径。依次运行握手检查、打开工具窗口、发送中文、切换模型、拒绝一次权限、取消长任务、再次发送、关闭项目检查残留。各项证据和风险见 [问题记录](issues.md)。
+
+## 7. 差异编辑与撤销
+
+实现对应 [OpenCode 权限和完成差异](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/permission.ts)。ACP 的权限响应表达对工具调用的选择，无法携带用户改写后的补丁。因此区分完整授权和 IDE 接管。
+
+```mermaid
+flowchart TD
+    A["带 diff 的权限请求"] --> B["只读原文和可编辑草稿"]
+    B --> C{"审查结果"}
+    C -->|"整次放行"| D["allow_once，由 OpenCode 执行"]
+    C -->|"拒绝或关闭"| E["reject_once 或 cancelled"]
+    C -->|"采用部分或手改"| F["确认路径，二次核对基线"]
+    F -->|"冲突"| B
+    F -->|"通过"| G["IDEA 写命令并保存"]
+    G --> H["拒绝原始工具调用，防止重放"]
+    D --> I["收到完成差异后进入变更列表"]
+    I --> J["按已执行后的内容重新校验"]
+    J --> K["通过 IDEA 还原选段或手改"]
+```
+
+### 接口与数据流
+
+- [ReviewChange](../src/legacy/java/com/agentport/jetbrains/ReviewChange.java) 提取 toolCall.content 或已完成的 tool_call_update.content 中的 diff。解析 path、oldText 和 newText。缺少原文按新增预览处理，结果为空可能代表删除，均禁止插件自行创建或删除。单个快照限制为前后合计 1,048,576 个 UTF-16 单元，单次请求最多 64 个且合计不超过 4,194,304 单元。超限记录跳过并禁用整次授权。
+- [LineEdits](../src/legacy/java/com/agentport/jetbrains/LineEdits.java) 按保留换行符的行计算最长公共子序列。相邻修改合为一个块，块使用原文偏移，勾选状态由 BitSet 保存。去除公共前后缀后，比较区域超过一百万个单元时退化成一个可手改的大块。总换行数超过四万也使用整篇草稿。
+- [ReviewDialog](../src/legacy/java/com/agentport/jetbrains/ReviewDialog.java) 使用 IDEA DialogWrapper、DiffManager.createRequestPanel 和 DiffContentFactory.createEditable。右侧是临时 Document，确认前不会绑定真实文件。原文只读。可切换文件、核对完整工具请求、定位原文行。手工编辑后重新按原始分段生成会提示，防止静默丢失草稿。
+- 事前使用 oldText 作为基线，事后使用 newText。IDEA 写入要求文件位于项目内，禁止 .git、符号链接、网络路径和数据流。比较原编码解码后的磁盘文本与 Document，处理 BOM 及换行。文件脏、只读、过大、无法保存为原编码或内容变化时阻止写入。
+- [ReviewTransaction](../src/legacy/java/com/agentport/jetbrains/ReviewTransaction.java) 在同一 WriteCommandAction 中先校验全部目标，再批量改动。替换中断时尽量恢复刚改的文档。保存由 FileDocumentManager 逐个执行，磁盘保存失败需检查未保存的编辑器，不能保证多文件磁盘事务。已写入 IDEA 的操作可通过编辑器撤销。
+- 确认后若由 IDEA 写入，向 ACP 返回 reject_once，选项缺失时取消。OpenCode 2.4.2 和 2.7.0 实测会在拒绝编辑时返回 cancelled。拒绝工具调用不意味着 IDEA 的写入也回滚。只有原样采用才允许让 Agent 自己执行。无 diff 的请求仍显示通用权限窗口。
+- 面板串行处理权限请求。完成的差异最多保留 16 个，清屏后清除。调用窗口失效时不再批准请求。操作系统或其他进程在最后一次检查后仍可能写入同一个文件，本设计不提供跨进程锁。
+
+[测试用例与结果](test-results.md) 覆盖协议、文件保护、模型切换、取消、真实 CLI、Swing 事件以及 IDEA 平台。

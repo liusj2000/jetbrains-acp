@@ -1,0 +1,8 @@
+JDK 11 CLI 242 configured=False exit=1 ACP handshake failed: Internal error: No models are available
+JDK 11 CLI 242 configured=True exit=0 ACP initialize + session/new OK, OpenCode 2.4.2, models=1
+JDK 11 CLI 270 configured=False exit=1 ACP handshake failed: Internal error: No models are available
+JDK 11 CLI 270 configured=True exit=0 ACP initialize + session/new OK, OpenCode 2.7.0, models=1
+JDK 17 CLI 242 configured=False exit=1 ACP handshake failed: Internal error: No models are available
+JDK 17 CLI 242 configured=True exit=0 ACP initialize + session/new OK, OpenCode 2.4.2, models=1
+JDK 17 CLI 270 configured=False exit=1 ACP handshake failed: Internal error: No models are available
+JDK 17 CLI 270 configured=True exit=0 ACP initialize + session/new OK, OpenCode 2.7.0, models=1

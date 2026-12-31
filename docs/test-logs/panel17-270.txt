@@ -1,0 +1,8 @@
+PASS S01 connected and models visible
+PASS S02 UTF-8 rendered in panel
+PASS S03 combo box changed provider model
+PASS S04 tool title and result rendered
+PASS S05 review callback refused original
+PASS S06 allow once and open completed change
+PASS S07 stop restored input
+PASS S08 disconnect restored controls

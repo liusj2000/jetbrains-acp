@@ -1,0 +1,2 @@
+dda6bab6ca9c141cc852a549c5a3fa7d321beb0a142a4fae5f2dfd073780c533  AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.3.zip
+32062848e152a043f9d8b972b381bca3808a6a6787b996005b10967ade4b131f  AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.3.zip
