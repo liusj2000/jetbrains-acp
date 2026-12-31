@@ -18,12 +18,22 @@ public final class ProtocolCheck implements AcpClient.Listener {
     private static final String TEXT = "中文\nHello 🌊";
 
     @Override public void update(JsonObject update) {
+        if ("completed".equals(str(update, "status"))) {
+            events.add("completed/" + ReviewChange.parse(update).changes.get(0).path);
+            return;
+        }
         events.add(str(update, "sessionUpdate") + "/" + str(update, "title") +
                 (update.has("content") ? str(update.getAsJsonObject("content"), "text") : ""));
     }
-    @Override public void permission(String description, List<String> labels, Consumer<Integer> answer) {
+    @Override public void permission(JsonObject tool, List<String> kinds, List<String> labels, Consumer<Integer> answer) {
+        String description = tool.toString();
+        check(kinds.get(0).equals("allow_once"), "permission type");
         check(labels.get(0).contains("allow_once") && description.contains("edit"), "permission details");
-        answer.accept(description.contains("allow-test") ? 0 : -1);
+        if (tool.has("content")) {
+            ReviewChange c = ReviewChange.parse(tool).changes.get(0);
+            check(c.before.equals("before") && c.after.equals("after"), "diff preview");
+            answer.accept(ReviewChange.decision(kinds, false, true));
+        } else answer.accept(description.contains("allow-test") ? 0 : -1);
     }
     @Override public void disconnected(String reason) { failures.add(reason); }
     private static void check(boolean condition, String message) {
@@ -38,12 +48,17 @@ public final class ProtocolCheck implements AcpClient.Listener {
         }
         Path tmp = Files.createTempDirectory("AgentPort 中文 ");
         try {
+            ReviewCheck.run(tmp);
             checkLauncher(tmp);
+            System.out.println("PASS A01 command resolution, absolute override, shell guards");
             new ProtocolCheck().conversation(tmp);
+            System.out.println("PASS A02 handshake, UTF-8, stderr, model, session isolation, permissions, cancel, cleanup");
+            System.out.println("PASS A03 ACP diff preview rejected and completed update received");
             for (String failure : List.of("timeout", "crash", "v1", "error"))
                 new ProtocolCheck().failedHandshake(tmp, failure);
-            SwingUtilities.invokeAndWait(() -> new AgentPortPanel(tmp.toString(), () -> "").disconnect());
-            System.out.println("PASS launcher, ACP handshake, model, stream, permissions, cancel, errors, cleanup, Swing");
+            System.out.println("PASS A04 timeout, exit, v1 and JSON-RPC error");
+            SwingUtilities.invokeAndWait(() -> new AgentPortPanel(tmp.toString(), () -> "", null).disconnect());
+            System.out.println("PASS A05 headless Swing panel initialized and disconnected");
         } finally {
             Files.deleteIfExists(tmp.resolve("opencode2.cmd"));
             Files.deleteIfExists(tmp.resolve("opencode.exe"));
@@ -93,6 +108,7 @@ public final class ProtocolCheck implements AcpClient.Listener {
             CompletableFuture<JsonObject> reply = client.prompt(TEXT);
             check(("agent_message_chunk/" + TEXT).equals(events.poll(10, TimeUnit.SECONDS)), "UTF-8 chunk");
             check("tool_call/edit".equals(events.poll(10, TimeUnit.SECONDS)), "tool update");
+            check("completed/Radio.java".equals(events.poll(10, TimeUnit.SECONDS)), "completed snapshot");
             client.cancel();
             check("cancelled".equals(str(reply.get(10, TimeUnit.SECONDS), "stopReason")), "cancel");
             check("end_turn".equals(str(client.prompt("again").get(10, TimeUnit.SECONDS), "stopReason")), "reuse");
@@ -183,6 +199,17 @@ public final class ProtocolCheck implements AcpClient.Listener {
         check(receive("").getAsJsonObject("error").get("code").getAsInt() == -32601, "unsupported capability");
         emit(obj("method", "session/update", "params", obj("sessionId", SESSION, "update",
                 obj("sessionUpdate", "tool_call", "title", "edit"))));
+        choices.add(obj("name", "Reject", "kind", "reject_once", "optionId", "reject"));
+        JsonObject preview = ReviewCheck.tool("Radio.java", "before", "after");
+        emit(obj("method", "session/request_permission", "id", 44, "params",
+                obj("sessionId", SESSION, "toolCall", preview, "options", choices)));
+        JsonObject denied = receive("");
+        JsonObject rejection = denied.getAsJsonObject("result").getAsJsonObject("outcome");
+        check(denied.get("id").getAsInt() == 44 && "selected".equals(str(rejection, "outcome"))
+                && "reject".equals(str(rejection, "optionId")), "original diff request rejected");
+        emit(obj("method", "session/update", "params", obj("sessionId", SESSION, "update",
+                obj("sessionUpdate", "tool_call_update", "status", "completed", "toolCallId", "second-call",
+                        "content", preview.get("content")))));
         check(!receive("session/cancel").has("id"), "notification should have no id");
         respond(prompt, obj("stopReason", "cancelled"));
         respond(receive("session/prompt"), obj("stopReason", "end_turn"));

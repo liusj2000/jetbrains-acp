@@ -15,6 +15,16 @@ import static com.agentport.jetbrains.AcpClient.str;
 
 /** All view state, including the current connection, belongs to the Swing EDT. */
 final class AgentPortPanel extends JPanel {
+    interface Reviewer {
+        int review(ReviewChange.Batch batch, JsonObject tool, List<String> kinds,
+                   java.util.function.BooleanSupplier active, Consumer<String> log);
+    }
+
+    private final Reviewer reviewer;
+    private final JButton review = new JButton("变更 (0)");
+    private final java.util.Deque<ReviewChange> completed = new java.util.ArrayDeque<>();
+    private final java.util.Queue<Runnable> permissions = new java.util.ArrayDeque<>();
+    private boolean reviewing;
     private final String cwd;
     private final Supplier<String> currentFile;
     private final Preferences prefs = Preferences.userNodeForPackage(AgentPortPanel.class);
@@ -34,8 +44,9 @@ final class AgentPortPanel extends JPanel {
     private int generation;
     private AcpClient client;
 
-    AgentPortPanel(String cwd, Supplier<String> currentFile) {
+    AgentPortPanel(String cwd, Supplier<String> currentFile, Reviewer reviewer) {
         super(new BorderLayout(4, 6));
+        this.reviewer = reviewer;
         this.cwd = cwd;
         this.currentFile = currentFile;
         setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
@@ -58,7 +69,19 @@ final class AgentPortPanel extends JPanel {
         add(new JScrollPane(history), BorderLayout.CENTER);
 
         JPanel bottom = new JPanel(new BorderLayout(4, 4));
-        bottom.add(context, BorderLayout.NORTH);
+        JPanel tools = new JPanel(new BorderLayout());
+        tools.add(context, BorderLayout.CENTER);
+        tools.add(review, BorderLayout.EAST);
+        review.setEnabled(false);
+        review.setToolTipText("审查 OpenCode 已执行并通过 ACP 报告的变更，最近 16 个文件快照");
+        review.addActionListener(e -> {
+            ReviewChange.Batch batch = new ReviewChange.Batch();
+            batch.changes.addAll(completed);
+            int id = generation;
+            try { reviewer.review(batch, null, List.of(), () -> id == generation, this::append); }
+            catch (RuntimeException | LinkageError error) { append("无法打开差异窗口  " + error + "\n"); }
+        });
+        bottom.add(tools, BorderLayout.NORTH);
         bottom.add(new JScrollPane(prompt), BorderLayout.CENTER);
         JPanel actions = new JPanel(new BorderLayout());
         JButton clear = new JButton("清屏");
@@ -79,7 +102,11 @@ final class AgentPortPanel extends JPanel {
             if (executable.isEnabled()) connect();
             else disconnect();
         });
-        clear.addActionListener(e -> history.setText(""));
+        clear.addActionListener(e -> {
+            history.setText("");
+            completed.clear();
+            refreshReview();
+        });
         send.addActionListener(e -> send());
         stop.addActionListener(e -> {
             if (client == null) return;
@@ -119,6 +146,7 @@ final class AgentPortPanel extends JPanel {
         models.setVisible(false);
         send.setEnabled(false);
         stop.setEnabled(false);
+        refreshReview();
     }
 
     private void ready() {
@@ -126,6 +154,7 @@ final class AgentPortPanel extends JPanel {
         send.setEnabled(true);
         models.setEnabled(true);
         stop.setEnabled(false);
+        refreshReview();
     }
 
     private void later(int id, Runnable task) {
@@ -134,6 +163,7 @@ final class AgentPortPanel extends JPanel {
 
     void disconnect() {
         ++generation;
+        permissions.clear();
         if (client != null) client.close();
         client = null;
         idle();
@@ -146,6 +176,7 @@ final class AgentPortPanel extends JPanel {
         }
         int id = ++generation;
         String path = executable.getText().trim();
+        review.setEnabled(false);
         executable.setEnabled(false);
         browse.setEnabled(false);
         connect.setText("断开");
@@ -158,20 +189,37 @@ final class AgentPortPanel extends JPanel {
                     disconnect();
                 });
             }
-            public void permission(String description, List<String> labels, Consumer<Integer> reply) {
+            public void permission(JsonObject tool, List<String> kinds, List<String> labels, Consumer<Integer> reply) {
                 later(id, () -> {
-                    JTextArea details = area(10, false);
-                    details.setColumns(52);
-                    details.setText(description);
-                    details.setCaretPosition(0);
-                    // Default and closing the dialog both cancel. Render tool data as plain text.
-                    Object[] choices = new Object[labels.size() + 1];
-                    choices[0] = "取消";
-                    for (int i = 0; i < labels.size(); i++) choices[i + 1] = (i + 1) + ". " + labels.get(i);
-                    int chosen = JOptionPane.showOptionDialog(AgentPortPanel.this, new JScrollPane(details),
-                            "OpenCode 请求权限", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
-                            null, choices, choices[0]);
-                    if (generation == id) reply.accept(chosen - 1);
+                    permissions.add(() -> {
+                        int response = -1;
+                        try {
+                            ReviewChange.Batch batch = ReviewChange.parse(tool);
+                            if (!batch.changes.isEmpty() || batch.skipped > 0) {
+                                response = reviewer.review(batch, tool, kinds,
+                                        () -> id == generation && client != null && client.isOpen(), AgentPortPanel.this::append);
+                            } else {
+                                JTextArea details = area(10, false);
+                                details.setColumns(52);
+                                details.setText(tool.toString());
+                                details.setCaretPosition(0);
+                                Object[] choices = new Object[labels.size() + 1];
+                                choices[0] = "取消";
+                                for (int i = 0; i < labels.size(); i++) choices[i + 1] = (i + 1) + ". " + labels.get(i);
+                                response = JOptionPane.showOptionDialog(AgentPortPanel.this, new JScrollPane(details),
+                                        "OpenCode 请求权限（未提供差异）", JOptionPane.DEFAULT_OPTION,
+                                        JOptionPane.QUESTION_MESSAGE, null, choices, choices[0]) - 1;
+                            }
+                        } catch (RuntimeException | LinkageError error) {
+                            append("审查失败，已取消操作  " + error + "\n");
+                        } finally {
+                            if (id == generation) reply.accept(response);
+                        }
+                    });
+                    if (reviewing) return;
+                    reviewing = true;
+                    try { while (!permissions.isEmpty()) permissions.remove().run(); }
+                    finally { reviewing = false; }
                 });
             }
         };
@@ -229,6 +277,11 @@ final class AgentPortPanel extends JPanel {
         }));
     }
 
+    private void refreshReview() {
+        review.setText("变更 (" + completed.size() + ")");
+        review.setEnabled(!completed.isEmpty() && !stop.isEnabled() && (client == null || send.isEnabled()));
+    }
+
     private void render(JsonObject update) {
         switch (str(update, "sessionUpdate")) {
             case "agent_message_chunk":
@@ -239,6 +292,16 @@ final class AgentPortPanel extends JPanel {
             case "agent_thought_chunk": state.setText("思考中…"); break;
             case "tool_call":
             case "tool_call_update":
+                if ("completed".equals(str(update, "status"))) {
+                    ReviewChange.Batch batch = ReviewChange.parse(update);
+                    for (ReviewChange change : batch.changes) {
+                        completed.addFirst(change);
+                        if (completed.size() > 16) completed.removeLast();
+                        append("\n[已执行] " + change.path + "  ·  可在变更中审查\n");
+                    }
+                    if (batch.skipped > 0) append("[未显示的差异] " + batch.skipped + "\n");
+                    refreshReview();
+                }
                 String title = str(update, "title");
                 if (!title.isBlank()) append("\n[工具] " + title + "\n");
                 break;
@@ -255,6 +318,7 @@ final class AgentPortPanel extends JPanel {
         send.setEnabled(false);
         models.setEnabled(false);
         stop.setEnabled(true);
+        refreshReview();
         state.setText("等待回复…");
         prompt.setText("");
         append("\n我  " + text + "\n\nOpenCode  ");

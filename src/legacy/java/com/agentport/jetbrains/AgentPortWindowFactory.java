@@ -13,7 +13,8 @@ public final class AgentPortWindowFactory implements ToolWindowFactory {
         AgentPortPanel panel = new AgentPortPanel(project.getBasePath(), () -> {
             VirtualFile[] selected = FileEditorManager.getInstance(project).getSelectedFiles();
             return selected.length == 0 ? "" : selected[0].getPath();
-        });
+        }, (batch, tool, kinds, active, log) ->
+                new ReviewDialog(project, batch, tool, kinds, active, log).review());
         ContentManager manager = window.getContentManager();
         Content content = manager.getFactory().createContent(panel, "", false);
         content.setDisposer(panel::disconnect);

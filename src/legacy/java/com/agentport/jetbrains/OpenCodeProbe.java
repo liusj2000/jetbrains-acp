@@ -15,7 +15,7 @@ public final class OpenCodeProbe {
         System.out.println(pb.command());
         AcpClient.Listener probe = new AcpClient.Listener() {
             public void update(JsonObject update) { }
-            public void permission(String description, List<String> labels, Consumer<Integer> reply) { reply.accept(-1); }
+            public void permission(JsonObject tool, List<String> kinds, List<String> labels, Consumer<Integer> reply) { reply.accept(-1); }
             public void disconnected(String reason) { if (!reason.startsWith("Disconnected")) System.err.println(reason); }
         };
         try (AcpClient client = new AcpClient(pb.start(), probe, 45)) {

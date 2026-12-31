@@ -29,7 +29,7 @@ powershell.exe -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop
 mkdir "%OUT%\classes\icons" || goto failed
 copy /y "src\main\resources\icons\agentport.svg" "%OUT%\classes\icons\" >nul || goto failed
 "%J%\jar.exe" cf "%OUT%\stage\AgentPort\lib\AgentPort.jar" -C "%OUT%\classes" . || goto failed
-set "ZIP=build\AgentPort-IDEA-%VER%-jdk%~1-0.3.0-legacy.1.zip"
+set "ZIP=build\AgentPort-IDEA-%VER%-jdk%~1-0.4.0-legacy.2.zip"
 "%J%\jar.exe" cfM "%ZIP%" -C "%OUT%\stage" AgentPort || goto failed
 echo Built %CD%\%ZIP%
 if defined OC "%J%\java.exe" -Dfile.encoding=UTF-8 -cp "%CP%" com.agentport.jetbrains.OpenCodeProbe "%OC%"

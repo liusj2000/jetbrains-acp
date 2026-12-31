@@ -14,7 +14,7 @@ import java.util.function.Consumer;
 final class AcpClient implements AutoCloseable {
     interface Listener {
         void update(JsonObject update);
-        void permission(String description, List<String> options, Consumer<Integer> answer);
+        void permission(JsonObject tool, List<String> kinds, List<String> options, Consumer<Integer> answer);
         void disconnected(String reason);
     }
 
@@ -29,6 +29,7 @@ final class AcpClient implements AutoCloseable {
     private volatile String session;
     private volatile String agent = "ACP";
 
+    boolean isOpen() { return !closed.get(); }
     String agentInfo() { return agent; }
     private volatile String modelConfig;
     private final long timeout;
@@ -68,7 +69,7 @@ final class AcpClient implements AutoCloseable {
     CompletableFuture<JsonObject> start(Path cwd) {
         // No IDE filesystem/terminal capabilities. OpenCode operates its own tools.
         JsonObject hello = obj("protocolVersion", 1, "clientCapabilities", obj(),
-                "clientInfo", obj("name", "AgentPort", "version", "0.3.0"));
+                "clientInfo", obj("name", "AgentPort", "version", "0.4.0"));
         return request("initialize", hello).thenCompose(result -> {
             if (!"1".equals(str(result, "protocolVersion")))
                 throw new IllegalStateException("Unsupported ACP protocol version");
@@ -229,11 +230,13 @@ final class AcpClient implements AutoCloseable {
             return;
         }
         List<String> labels = new ArrayList<>();
+        List<String> kinds = new ArrayList<>();
         List<String> keys = new ArrayList<>();
         if (sameSession && params.has("options") && params.get("options").isJsonArray()) {
             for (JsonElement option : params.getAsJsonArray("options")) {
                 JsonObject o = option.getAsJsonObject();
                 if (str(o, "optionId").isEmpty()) continue;
+                kinds.add(str(o, "kind"));
                 labels.add(str(o, "name") + " (" + str(o, "kind") + ")");
                 keys.add(str(o, "optionId"));
             }
@@ -243,8 +246,8 @@ final class AcpClient implements AutoCloseable {
                     ? obj("outcome", "selected", "optionId", keys.get(index)) : obj("outcome", "cancelled");
             send(obj("jsonrpc", "2.0", "id", id, "result", obj("outcome", outcome)));
         };
-        if (labels.isEmpty()) reply.accept(-1);
-        else listener.permission(String.valueOf(params.get("toolCall")), labels, reply);
+        if (labels.isEmpty() || !params.has("toolCall") || !params.get("toolCall").isJsonObject()) reply.accept(-1);
+        else listener.permission(params.getAsJsonObject("toolCall"), kinds, labels, reply);
     }
 
     static String message(Throwable ex) {
