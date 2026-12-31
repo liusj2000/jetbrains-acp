@@ -75,7 +75,7 @@ gradlew.bat probeOpenCode -PtargetJava=17 "-Popencode=D:\Tools\OpenCode\opencode
 - Windows 托管运行器分别使用 Temurin 11 和 17 编译并执行协议与 CMD 启动测试。Windows 托管运行器不代表 Windows 7。
 - Linux 分别用对应 SDK 和 JDK 构建，校验下载的 SDK 和两版 CLI。使用 ZIP 内的 JAR 测试 OpenCode 2.4.2、2.7.0，单独验证 IDEA 平台。每个 JDK 必须完整通过 37 项基础、3 项平台和两组各 26 项联测。[校验程序](scripts/verify-ci.py) 遇到缺项、跳过、版本错配或字节码不符会报错。
 - 四个任务都成功后，只有本仓库 2021 分支的当前提交可发布。PR 仅测试。发布任务只取同一次运行中经过联测的两份 ZIP，生成 SHA256SUMS.txt，创建指向该提交的 GitHub Pre-release。已有版本标签会跳过，不覆盖旧包。只有发布任务拥有 contents: write。
-- 升版时同步修改 build.gradle.kts、plugin.xml 和 build-local.cmd。测试记录以该次 Actions 日志为准。[上一版实测报告](docs/test-results.md) 保留原校验值。工作流脚本见 [Linux 测试](scripts/ci-linux.sh) 和 [发布](scripts/publish-preview.sh)。
+- 升版时同步修改 build.gradle.kts、plugin.xml 和 build-local.cmd。测试记录以该次 Actions 日志为准。[各版本实测报告](docs/test-results.md) 记录本地测试与原校验值。工作流脚本见 [Linux 测试](scripts/ci-linux.sh) 和 [发布](scripts/publish-preview.sh)。
 
 ## 协议范围和验收
 

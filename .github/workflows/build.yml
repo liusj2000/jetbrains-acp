@@ -47,8 +47,14 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+      - name: Check publishing rules without credentials
+        if: matrix.java == 11
+        run: bash scripts/test-release.sh
       - name: Build, test the IDEA platform and run two real OpenCode versions
         run: bash scripts/ci-linux.sh ${{ matrix.java }}
+      - name: Validate rejection of incomplete logs and mismatched packages
+        if: matrix.java == 11
+        run: python3 scripts/test-ci-gates.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

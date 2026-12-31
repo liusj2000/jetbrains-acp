@@ -1,4 +1,28 @@
-# AgentPort 0.4.1-legacy.3 · OpenCode 2 ACP 测试报告
+# AgentPort · OpenCode 2 ACP 测试报告
+
+## 0.4.1-legacy.4 自动构建与发布验证
+
+2026-12-31，在 Linux x86-64 上运行 [CI 构建脚本](../scripts/ci-linux.sh)，使用已下载且校验过 SHA-256 的 SDK 与 OpenCode 压缩包，本机 Gradle 8.13 代替联网下载的包装器。插件以 [0a3afea](https://github.com/liusj2000/jetbrains-acp/commit/0a3afeab2c4ce4f8f4b8d7e813d2c01c7fbab140) 为准。除版本和构建方式外沿用下文 .3 的用例。以下是本地复测记录，GitHub 托管环境的运行结果请以 [Actions](https://github.com/liusj2000/jetbrains-acp/actions) 为准。
+
+| 测试对象 | 基础 / 平台 | 真实 OpenCode 2.4.2 / 2.7.0 | 输出 |
+| --- | --- | --- | --- |
+| 2021.3 / JDK 11 | 37/37、3/3 | 26/26、26/26 | [本地日志](test-logs/legacy4-jdk11.txt) |
+| 2023.3 / JDK 17 | 37/37、3/3 | 26/26、26/26 | [本地日志](test-logs/legacy4-jdk17.txt) |
+
+每组联测从新生成的 ZIP 加载插件 JAR，连接真实 CLI 和回环地址上的模拟模型。两版都检查了包结构、CRC、版本、平台范围、工厂类、图标及字节码。平台测试中仍有 P20 所述非致命告警。没有在本地运行 Windows 托管任务或 Windows 7 实机。
+
+| 编号 | 测试输入 | 期望和本地实测 |
+| --- | --- | --- |
+| R01、R02 | 缺少一个包或提供损坏 ZIP | 均中止 |
+| R03 | PR 事件或 main 分支 | 均中止 |
+| R04、R05 | 分支已有新提交或已有对应版本标签 | 跳过发布，未覆盖 |
+| R06 | 两份完整模拟归档、当前提交、无同名标签 | 向模拟 CLI 发送 1 次创建请求，附两包与校验文件，预发布标志和提交正确 |
+| V01 至 V05 | 缺项、重复、跳过、失败或错误编号 | 五种日志均被拦截 |
+| V06、V07 | 给真实 JDK 11 包改成 17 版文件名或改版本名 | 检测到内部描述不匹配，两种均被拦截 |
+
+[发布测试](../scripts/test-release.sh) 在无令牌的临时目录使用模拟 gh，不创建远程标签。[校验测试](../scripts/test-ci-gates.py) 检查拒绝路径。[13 项记录](test-logs/legacy4-release.txt) 均通过。工作流语法由 actionlint 1.7.7 校验。GitHub 的最终上传和授权不包含在模拟结果内。
+
+## 0.4.1-legacy.3 原始测试记录
 
 2026-12-31 · 分支 [2021](https://github.com/liusj2000/jetbrains-acp/tree/2021) · [受测代码 d13b0cc](https://github.com/liusj2000/jetbrains-acp/commit/d13b0cc4e4a5440730c3ba9bba498a3dbac7f6f6) · [设计](design.md) · [问题与措施](issues.md) · [安装说明](../README.md)
 

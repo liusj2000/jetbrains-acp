@@ -1,0 +1,13 @@
+PASS R01 missing archive blocked
+PASS R02 invalid archive blocked
+PASS R03 PR and wrong branch blocked
+PASS R04 stale commit skipped
+PASS R05 existing tag skipped
+PASS R06 paired ZIPs, checksums, tag and target sent once to mock CLI
+PASS V01 missing ID
+PASS V02 duplicate ID
+PASS V03 skip
+PASS V04 unexpected failure
+PASS V05 wrong ID
+PASS V06 wrong IDE
+PASS V07 wrong version
