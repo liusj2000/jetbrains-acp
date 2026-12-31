@@ -135,6 +135,10 @@ def main(java, opencode, classpath, mode="core", log=None):
                    OPENCODE_FLAGS="-full_codemode", XDG_CONFIG_HOME=str(root / "xdg"), XDG_DATA_HOME=str(root / "data"),
                    XDG_STATE_HOME=str(root / "state"), XDG_CACHE_HOME=str(root / "cache"))
         if os.name == "nt":
+            # Shell special folders expand %USERPROFILE%. Swing's Windows file
+            # chooser requires both to exist even when selecting another directory.
+            for folder in ("Desktop", "Documents", "Downloads", "Pictures", "Music", "Videos", "Favorites"):
+                (root / folder).mkdir()
             for name in ("APPDATA", "LOCALAPPDATA", "TEMP", "TMP"):
                 location = root / name
                 location.mkdir()

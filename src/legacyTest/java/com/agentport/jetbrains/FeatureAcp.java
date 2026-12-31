@@ -43,21 +43,35 @@ public final class FeatureAcp {
         edt(() -> {
             if (!desktop) bar.files(files);
             else {
-                Timer timer = new Timer(250, null);
+                Throwable[] failure = new Throwable[1];
+                Timer timer = new Timer(300, null);
                 timer.addActionListener(e -> {
                     for (Window w : Window.getWindows()) {
                         if (!w.isShowing()) continue;
                         JFileChooser chooser = find(w, JFileChooser.class);
                         if (chooser == null) continue;
                         timer.stop();
-                        chooser.setCurrentDirectory(files.get(0).getParentFile());
-                        chooser.setSelectedFiles(files.toArray(new File[0]));
-                        chooser.approveSelection();
+                        try {
+                            chooser.setCurrentDirectory(files.get(0).getParentFile());
+                            chooser.setSelectedFiles(files.toArray(new File[0]));
+                            chooser.approveSelection();
+                        } catch (RuntimeException | Error ex) {
+                            failure[0] = ex;
+                            chooser.cancelSelection();
+                            w.dispose();
+                        }
                         break;
                     }
                 });
                 timer.start();
-                try { click(bar.add); } finally { timer.stop(); }
+                Timer timeout = new Timer(15000, e -> {
+                    failure[0] = new AssertionError("File chooser did not respond");
+                    for (Window w : Window.getWindows()) if (w.isShowing()) w.dispose();
+                });
+                timeout.setRepeats(false);
+                timeout.start();
+                try { click(bar.add); } finally { timer.stop(); timeout.stop(); }
+                if (failure[0] != null) throw new AssertionError("File chooser failed", failure[0]);
             }
             return null;
         });

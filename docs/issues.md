@@ -13,6 +13,7 @@
 | 恢复时旧过滤器漏掉消息 | OpenCode 在 load 返回之前已发出 user_message_chunk 和 agent_message_chunk | 提前切换通知目标，缓冲回放。F15–F20 验证历史、配置及重启 |
 | 2.4.2 初测找不到模型 | 2.7.0 使用供应商显示名，2.4.2 使用 ID，测试写死了显示格式 | 统一按 test/second 标识选择。F13 在服务端同时校验模型和 reasoning_effort |
 | 排队消息可能错发 | 当前任务可被取消，待发期间还可能断开或切换编辑器 | 固定排队时的路径，只在正常完成时自动出队。F21–F22、F26–F27 验证 |
+| Windows 选择器超时 | [首次运行](https://github.com/liusj2000/jetbrains-acp/actions/runs/53001058650) 两个 JDK 均通过 F01/F02，临时 USERPROFILE 没有 Desktop、Documents，Win32ShellFolder2.getDesktop() 返回 null，事件线程异常后模态窗口未关闭 | 补齐隔离配置目录，自动操作异常时关闭弹窗并传递原始异常，另设 15 秒弹窗看门狗。保留实际剪贴板、文件选择器及全部发布条件 |
 
 ## 0.4.1-legacy.5 Windows 联测
 
