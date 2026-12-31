@@ -43,6 +43,10 @@ class Model(BaseHTTPRequestHandler):
             text = "FILES_OK" if good else "INVALID_FILES"
         elif case == "EFFORT":
             text = "EFFORT_OK" if request.get("reasoning_effort") == "high" and request["model"] == "second" else "WRONG_EFFORT"
+        elif case == "QUEUE":
+            text = "QUEUED_OK" if messages[-2]["role"] == "assistant" else "OUT_OF_ORDER"
+        elif case == "SINGLE":
+            text = "SINGLE_OK" if "attachment:///only.txt" in json.dumps(messages[-1]) else "MISSING"
         elif case == "CLEAN":
             current = json.dumps(messages[-1], ensure_ascii=False)
             text = "CLEAN_OK" if "data:" not in current and "RADIO_数据_782" not in current else "REPEATED"

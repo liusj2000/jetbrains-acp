@@ -1,5 +1,22 @@
 # AgentPort · OpenCode 2 ACP 测试报告
 
+## 0.4.2-legacy.1 · 会话、图片与文件
+
+2027-01-01。此前的 .5 未测试图片与附件发送。本次对每个运行系统、JDK 和 CLI 组合增加下列 27 项，保留 L 组 18 项及 S 组 8 项。代码见 [FeatureAcp](../src/legacyTest/java/com/agentport/jetbrains/FeatureAcp.java) 与 [本地模型端](../scripts/test_opencode.py)。
+
+| 用例 | 操作及通过判据 |
+| --- | --- |
+| F01–F04 | 普通中文粘贴、截图粘贴、缩略图、中文多选、无父路径、单项移除。托管运行器必须使用系统剪贴板和 Swing 文件选择器，Linux 使用 Xvfb |
+| F05–F08 | 目录、二进制、大文本拒绝，UTF-16 BOM 可读。坏批次保留原队列，能力匹配，带草稿不跳会话 |
+| F09–F10 | 真实 CLI 送达回环模型服务。解析最后一条用户消息，两张 PNG 的宽高为 7×5 和 11×9，文本包含专用标记，PDF 测试字节逐一匹配。下一轮不重复附加 |
+| F11–F13 | 收到 review 命令、切换 Plan / Build，在服务端同时收到 second 和 high |
+| F14–F17 | 新建会话隔离，恢复多轮用户和助手消息、模型、思考档位并继续问答 |
+| F18–F20 | 分叉并回放，只删除临时分叉。重启进程后再次恢复原会话 |
+| F21–F24 | 排队后接续、撤回后保留草稿、纯附件可发、第九个文件拒绝 |
+| F25–F27 | 复制的文件列表可贴入。停止和断开均保留待发草稿 |
+
+**测试边界**　模型端是独立的本地模拟服务，检查 OpenCode 2 发出的请求并返回可复现的 SSE。PDF 为传输测试数据。没有验证真实模型识图、PDF 理解、真实密钥登录或供应商限额。面板程序化驱动，未在完整 IDEA 桌面中人工操作。多标签并行、菜单布局、别名、计划展示、斜杠命令实际执行、选区与打开文件列表、完整 Win7 + VxKex NEXT 操作待实机验证。
+
 ## 0.4.1-legacy.5 · Windows 原生 OpenCode 2 联测
 
 2026-12-31 · [提交 0a2c8eb](https://github.com/liusj2000/jetbrains-acp/commit/0a2c8eb7e5ada786ebe5226a25c3fc5b62012749) · [工作流 52993723459](https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459) · [发布任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459/job/164084596626) · [预发布版](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.1-legacy.5)

@@ -35,6 +35,8 @@ final class AgentPortPanel extends JPanel {
     private final JButton browse = new JButton("…");
     private final JButton connect = new JButton("连接");
     private final JButton send = new JButton("发送");
+    private final JButton queue = new JButton("排队");
+    private String queuedPath;
     private final JButton stop = new JButton("停止");
     private final JLabel state = new JLabel();
     private final JTextArea history = area(0, false);
@@ -56,6 +58,11 @@ final class AgentPortPanel extends JPanel {
     private int listing;
     private Supplier<String> selection = () -> "", editors = () -> "";
     private Runnable parallel;
+    private Consumer<String> activity = status -> {};
+
+    void onActivity(Consumer<String> listener) {
+        activity = listener;
+    }
 
     void editorActions(Supplier<String> selection, Supplier<String> editors, Runnable parallel) {
         this.selection = selection;
@@ -148,6 +155,20 @@ final class AgentPortPanel extends JPanel {
         left.add(clear);
         actions.add(left, BorderLayout.WEST);
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 3, 0));
+        right.add(queue);
+        queue.setToolTipText("当前轮正常结束后自动发送下一条纯文本，最多排队一条");
+        queue.addActionListener(e -> {
+            if (queuedPath != null) { unqueue(); return; }
+            if (prompt.getText().isBlank() || attachments.loading() || !attachments.items.isEmpty()) {
+                append("\n请输入下一条纯文本。附件需单独确认发送。\n");
+                return;
+            }
+            queuedPath = context.isSelected() && !prompt.getText().trim().startsWith("/") ? currentFile.get() : "";
+            prompt.setEditable(false);
+            attachments.lock(true);
+            extras.setEnabled(false);
+            queue.setText("撤回排队");
+        });
         right.add(stop);
         right.add(send);
         actions.add(right, BorderLayout.EAST);
@@ -172,8 +193,16 @@ final class AgentPortPanel extends JPanel {
         stop.addActionListener(e -> {
             if (client == null) return;
             stop.setEnabled(false);
+            if (queuedPath != null) unqueue();
+            queue.setVisible(false);
             state.setText("取消中…");
             client.cancel();
+        });
+        prompt.addKeyListener(new KeyAdapter() {
+            @Override public void keyReleased(KeyEvent e) {
+                if (e.getKeyChar() == '/' && prompt.getText().equals("/") && !commands.isEmpty()
+                        && extras.isEnabled() && extras.isShowing()) insertMenu();
+            }
         });
         prompt.setToolTipText("Ctrl+V 粘贴图片或文件，Ctrl+Enter 发送，Enter 换行");
         prompt.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK), "submit");
@@ -198,15 +227,23 @@ final class AgentPortPanel extends JPanel {
         history.setCaretPosition(history.getDocument().getLength());
     }
 
+    private void unqueue() {
+        queuedPath = null;
+        queue.setText("排队");
+        extras.setEnabled(true);
+        attachments.lock(false);
+        prompt.setEditable(true);
+    }
+
     private void idle() {
+        unqueue();
+        queue.setVisible(false);
         executable.setEnabled(true);
         browse.setEnabled(true);
         connect.setText("连接");
         state.setText("未连接");
+        activity.accept("");
         controls.setVisible(false);
-        extras.setEnabled(true);
-        attachments.lock(false);
-        prompt.setEditable(true);
         replay = null;
         commands.clear();
         titles.clear();
@@ -217,7 +254,9 @@ final class AgentPortPanel extends JPanel {
     }
 
     private void ready() {
+        queue.setVisible(false);
         state.setText("已连接");
+        activity.accept("");
         send.setEnabled(true);
         controls.setVisible(true);
         sessions.setEnabled(client.supports("loadSession"));
@@ -270,6 +309,7 @@ final class AgentPortPanel extends JPanel {
             public void permission(JsonObject tool, List<String> kinds, List<String> labels, Consumer<Integer> reply) {
                 later(id, () -> {
                     permissions.add(() -> {
+                        activity.accept(" · 待确认");
                         int response = -1;
                         try {
                             ReviewChange.Batch batch = ReviewChange.parse(tool);
@@ -291,7 +331,7 @@ final class AgentPortPanel extends JPanel {
                         } catch (RuntimeException | LinkageError error) {
                             append("审查失败，已取消操作  " + error + "\n");
                         } finally {
-                            if (id == generation) reply.accept(response);
+                            if (id == generation) { activity.accept(" · 运行中"); reply.accept(response); }
                         }
                     });
                     if (reviewing) return;
@@ -520,7 +560,7 @@ final class AgentPortPanel extends JPanel {
         menu.addSeparator();
         commands.forEach((key, help) -> item(menu, "/" + key + "  " + help, true,
                 () -> prompt.setText("/" + key + " " + prompt.getText().replaceFirst("^/", ""))));
-        menu.show(extras, 0, extras.getHeight());
+        menu.show(extras, 0, -menu.getPreferredSize().height);
     }
 
     private void insert(String text) {
@@ -537,7 +577,7 @@ final class AgentPortPanel extends JPanel {
     private void render(JsonObject update) {
 
         String type = str(update, "sessionUpdate");
-        if (type.equals("available_commands_update")) {
+        if (type.equals("available_commands_update") && update.has("availableCommands")) {
             commands.clear();
             for (JsonElement entry : update.getAsJsonArray("availableCommands")) {
                 JsonObject cmd = entry.getAsJsonObject();
@@ -591,7 +631,9 @@ final class AgentPortPanel extends JPanel {
     }
 
 
-    private void send() {
+    private void send() { send(null); }
+
+    private void send(String fixedPath) {
         String draft = prompt.getText();
         String text = draft.trim();
         if (client == null || !send.isEnabled()) return;
@@ -605,16 +647,18 @@ final class AgentPortPanel extends JPanel {
             }
         }
         if (text.isEmpty()) text = "请查看附件。";
-        String file = context.isSelected() && !text.startsWith("/") ? currentFile.get() : "";
+        String file = fixedPath != null ? fixedPath : context.isSelected() && !text.startsWith("/") ? currentFile.get() : "";
         int id = generation;
         busy("等待回复…");
+        activity.accept(" · 运行中");
         stop.setEnabled(true);
+        queue.setVisible(files.isEmpty());
         if (!files.isEmpty()) {
             attachments.lock(true);
             extras.setEnabled(false);
             prompt.setEditable(false);
         }
-        prompt.setText("");
+        if (files.isEmpty()) prompt.setText("");
         append("\n我  " + text + "\n");
         for (Attachment item : files) append("[附件] " + item + "\n");
         append("\nOpenCode  ");
@@ -624,17 +668,18 @@ final class AgentPortPanel extends JPanel {
                         append("\n请求失败  " + AcpClient.message(error));
                         if (prompt.getText().isEmpty()) prompt.setText(draft);
                     } else {
-                        if (!files.isEmpty()) attachments.clear();
+                        if (!files.isEmpty()) { attachments.clear(); prompt.setText(""); }
                         if ("cancelled".equals(str(result, "stopReason"))) append("\n[已取消]");
                         JsonObject usage = AcpClient.child(result, "usage");
                         if (usage.has("inputTokens")) append("\n[Token] 输入 " + str(usage, "inputTokens")
                                 + " · 输出 " + str(usage, "outputTokens"));
                     }
-                    attachments.lock(false);
-                    prompt.setEditable(true);
+                    String next = queuedPath;
+                    unqueue();
                     append("\n");
                     ready();
                     refreshSessions("");
+                    if (next != null && error == null && "end_turn".equals(str(result, "stopReason"))) send(next);
                 }));
     }
 }

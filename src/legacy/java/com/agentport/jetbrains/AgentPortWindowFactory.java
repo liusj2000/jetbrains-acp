@@ -28,9 +28,17 @@ public final class AgentPortWindowFactory implements ToolWindowFactory {
                 .map(VirtualFile::getPath).collect(java.util.stream.Collectors.joining("\n")),
                 () -> addTab(project, window, panel.executablePath()));
         ContentManager manager = window.getContentManager();
-        Content content = manager.getFactory().createContent(panel, "会话 " + (manager.getContentCount() + 1), false);
+        int index = 1;
+        while (manager.findContent("会话 " + index) != null || manager.findContent("会话 " + index + " · 运行中") != null
+                || manager.findContent("会话 " + index + " · 待确认") != null) index++;
+        String label = "会话 " + index;
+        Content content = manager.getFactory().createContent(panel, label, false);
         content.setCloseable(manager.getContentCount() > 0);
-        content.setDisposer(panel::disconnect);
+        panel.onActivity(status -> content.setDisplayName(label + status));
+        content.setDisposer(() -> {
+            panel.onActivity(status -> {});
+            panel.disconnect();
+        });
         manager.addContent(content);
         manager.setSelectedContent(content);
         if (manager.getContentCount() > 1) panel.openParallel(executable);

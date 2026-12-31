@@ -1,17 +1,17 @@
 <idea-plugin>
     <id>com.agentport.jetbrains-acp</id>
     <name>AgentPort</name>
-    <version>0.4.1-legacy.5</version>
+    <version>0.4.2-legacy.1</version>
     <idea-version since-build="@BUILD@" until-build="@BUILD@.*"/>
     <vendor url="https://github.com/liusj2000/jetbrains-acp">AgentPort community fork</vendor>
     <description><![CDATA[
         OpenCode 2 ACP client for IntelliJ IDEA 2021.3 and 2023.3.
         Native Swing tool window, UTF-8 stdio, configurable Windows executable,
-        streamed responses, model selection and editable IntelliJ diff review.
+        streamed responses, session history, image paste, attachments, model and effort selection and editable IntelliJ diff review.
     ]]></description>
     <depends>com.intellij.modules.platform</depends>
     <extensions defaultExtensionNs="com.intellij">
-        <toolWindow id="AgentPort" anchor="right" icon="/icons/agentport.svg"
+        <toolWindow id="AgentPort" anchor="right" canCloseContents="true" icon="/icons/agentport.svg"
                     factoryClass="com.agentport.jetbrains.AgentPortWindowFactory"/>
     </extensions>
 </idea-plugin>

@@ -58,7 +58,7 @@ def verify_live(logs):
         output = checks(logs / f"{cli}-core.log", ids("L", 17) | {"L08a"})
         require(f"PASS L01 OpenCode {cli} " in output, "unexpected OpenCode version")
         checks(logs / f"{cli}-panel.log", ids("S", 8))
-        output = checks(logs / f"{cli}-features.log", ids("F", 20))
+        output = checks(logs / f"{cli}-features.log", ids("F", 27))
         require("PASS F01 system clipboard" in output, "hosted runner must use native clipboard")
 
 

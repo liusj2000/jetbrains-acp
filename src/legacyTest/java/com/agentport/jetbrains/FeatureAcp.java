@@ -78,9 +78,12 @@ public final class FeatureAcp {
     }
 
     private static void reopen(AgentPortPanel panel, JComboBox<?> sessions, String id, JButton send) throws Exception {
-        List<?> ids = field(panel, "sessionIds", List.class);
-        if (!ids.contains(id)) throw new AssertionError("history missing " + id + " in " + ids);
-        edt(() -> { sessions.setSelectedIndex(ids.indexOf(id)); return null; });
+        edt(() -> {
+            List<?> ids = field(panel, "sessionIds", List.class);
+            if (!ids.contains(id)) throw new AssertionError("history missing " + id + " in " + ids);
+            sessions.setSelectedIndex(ids.indexOf(id));
+            return null;
+        });
         waitFor("load", send::isEnabled);
     }
 
@@ -192,8 +195,66 @@ public final class FeatureAcp {
             waitFor("reconnect", () -> send.isEnabled() && sessions.getItemCount() >= 2);
             reopen(panel, sessions, first, send);
             check("F20", edt(() -> history.getText().contains("HISTORY_OK")), "history survived OpenCode process restart");
+            JButton queue = field(panel, "queue", JButton.class);
+            edt(() -> {
+                prompt.setText("ACP_CASE_HELLO");
+                click(send);
+                prompt.setText("ACP_CASE_QUEUE");
+                click(queue);
+                if (prompt.isEditable() || sessions.isEnabled()) throw new AssertionError("queued controls");
+                return null;
+            });
+            waitFor("queue", send::isEnabled);
+            check("F21", edt(() -> history.getText().contains("QUEUED_OK") && prompt.isEditable()), "queued follow-up ran after reply");
+            edt(() -> {
+                prompt.setText("ACP_CASE_HELLO");
+                click(send);
+                prompt.setText("do not submit");
+                click(queue);
+                click(queue);
+                return null;
+            });
+            waitFor("withdraw", send::isEnabled);
+            check("F22", edt(() -> prompt.getText().equals("do not submit") && !history.getText().contains("do not submit")),
+                    "withdrawn follow-up stayed in editor");
+            Path single = Files.writeString(dir.resolve("only.txt"), "ACP_CASE_SINGLE");
+            edt(() -> {
+                prompt.setText("");
+                bar.files(List.of(single.toFile()));
+                return null;
+            });
+            waitFor("one file", () -> !bar.loading());
+            send(prompt, send, "");
+            waitFor("attachment only", send::isEnabled);
+            check("F23", edt(() -> history.getText().contains("SINGLE_OK") && bar.items.isEmpty()), "attachment-only turn");
+            edt(() -> { bar.files(java.util.Collections.nCopies(9, single.toFile())); return null; });
+            check("F24", edt(() -> bar.items.isEmpty() && history.getText().contains("最多 8")), "reject too many files");
+            paste(prompt, new Transferable() {
+                public DataFlavor[] getTransferDataFlavors() { return new DataFlavor[]{DataFlavor.javaFileListFlavor}; }
+                public boolean isDataFlavorSupported(DataFlavor f) { return f.equals(DataFlavor.javaFileListFlavor); }
+                public Object getTransferData(DataFlavor f) { return List.of(txt.toFile()); }
+            });
+            waitFor("file paste", () -> !bar.loading());
+            check("F25", edt(() -> bar.items.size() == 1 && bar.items.get(0).name.equals("中文 例.txt")), "paste file list");
+            JButton stop = field(panel, "stop", JButton.class);
+            edt(() -> { bar.clear(); return null; });
+            for (JButton action : List.of(stop, connect)) {
+                send(prompt, send, "ACP_CASE_CANCEL");
+                waitFor("stream", () -> history.getText().contains("WAIT") && stop.isEnabled());
+                edt(() -> {
+                    prompt.setText("never auto-submit");
+                    click(queue);
+                    click(action);
+                    return null;
+                });
+                if (action == stop) waitFor("stop", send::isEnabled);
+                check(action == stop ? "F26" : "F27", edt(() -> prompt.getText().equals("never auto-submit")
+                        && prompt.isEditable() && !history.getText().contains("never auto-submit")),
+                        "preserve unsent draft on " + (action == stop ? "cancel" : "disconnect"));
+            }
         } catch (Throwable failure) {
-            String diagnostic = edt(history::getText); System.err.println(diagnostic);
+            String diagnostic = edt(history::getText);
+            System.err.println(diagnostic);
             throw failure;
         } finally { edt(() -> { panel.disconnect(); return null; }); }
     }

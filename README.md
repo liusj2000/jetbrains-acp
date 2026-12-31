@@ -1,13 +1,13 @@
 # AgentPort · OpenCode 2 ACP 兼容版
 
-[下载 0.4.1-legacy.5](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.1-legacy.5) · [已测试的 .3 版安装包与 SHA-256](releases/v0.4.1-legacy.3/README.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
+[下载 0.4.2-legacy.1](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.2-legacy.1) · [已测试的 .3 版安装包与 SHA-256](releases/v0.4.1-legacy.3/README.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
 
 本分支 `2021` 面向 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。插件使用 IDEA 自带的 Swing 和 Gson，直接启动本地 OpenCode 2，以 UTF-8 通过标准输入、标准输出交换 ACP JSON-RPC 消息。无需 JetBrains AI 订阅、JCEF 或交互式控制台。
 
 | IDEA 版本 | 平台构建号 | 编译目标 | 当前源代码构建文件名 |
 | --- | --- | --- | --- |
-| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.5.zip |
-| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.5.zip |
+| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.2-legacy.1.zip |
+| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.2-legacy.1.zip |
 
 两个包使用相同插件 ID。每套 IDEA 只安装对应的一个。插件运行使用 IDE 的运行时，编译时才需要完整 JDK。IDEA、其 JVM 和 OpenCode 需要事先能在该机器上启动。未在 Windows 7 实机上验证这两套组合。
 
@@ -23,6 +23,14 @@
 ```bat
 certutil -hashfile KexSetup_Release_1.2.3.2463_20261227_2020.exe SHA256
 ```
+
+## 会话和附件
+
+- **新建** 开始空白对话。会话下拉框按当前项目列出 OpenCode 保存的历史，选择后回放并继续。**更多** 可刷新、加载更早的记录、分叉、设置本机别名、删除其他会话或查看连接能力。删除会影响 OpenCode 的记录，请确认两次并避开其他标签正在使用的会话。切换前先处理未发草稿。
+- **更多 → 并行新标签** 在同一项目再启动一个独立 OpenCode 进程。不同标签可同时回复，避免同时改同一文件。工具窗口标签显示运行和待确认状态。回复过程中可输入下一条纯文本，点 **排队**，本轮正常结束后会自动发送。点击 **撤回排队** 可取消。停止或断开时保留待发文本。
+- **模型 / 模式 / 思考深度** 直接使用 OpenCode 返回的列表，包括 Build、Plan 及模型实际提供的档位。未提供时显示不可用。若看不到期望的档位，请检查所选模型在 OpenCode 中的 [variants 配置](https://github.com/anomalyco/opencode/blob/v2.7.0/services/site/src/docs/content/models.mdx)。输入单个 `/` 或用 **插入** 选择命令。斜杠命令前不会自动加文件路径。
+- **Ctrl+V** 在输入框粘贴截图或复制的文件。**附件…** 支持多选，显示缩略图或名称，点击 **移除** 可撤回。可以只发附件。**插入** 可引用编辑器选区、已打开文件的路径或指定文件路径。路径引用只添加文字，附件会发送内容。插件不会替你过滤文件内的密码等敏感信息。
+- 每条最多 8 个附件，单个 8 MiB，合计 12 MiB，文本单个 512 KiB。支持 PNG、JPEG、GIF、可由运行时 ImageIO 转换的图片、PDF、UTF-8 或带 BOM 的 UTF-16 文本及源码。图片不超过 1600 万像素，单边最多 16384。目录、符号链接和未知二进制请先转换。请选支持相应输入的模型。附件会随对话交给 OpenCode，可能进入模型服务和会话历史。
 
 ## 审查 OpenCode 的修改
 
@@ -74,14 +82,14 @@ gradlew.bat probeOpenCode -PtargetJava=17 "-Popencode=D:\Tools\OpenCode\opencode
 
 仓库的 Workflow permissions 可保持默认只读。只有发布任务单独声明 `contents: write`。此流程不创建或审批 PR，无需为它开启该选项。外部贡献者的 PR 审批策略可以保留。若推送后未见任何任务，先以仓库所有者身份在 Actions 选项卡确认已启用此 Fork 的工作流，再检查 Actions → General 中是否允许使用官方 actions/* 组件。
 
-- Windows 托管运行器分别使用 Temurin 11 和 17 编译并执行协议与 CMD 启动测试。随后下载同次 Linux 任务生成的候选 ZIP，加载包内 JAR，运行 [Windows 联测脚本](scripts/ci-windows.py)。每版需通过真实 Windows x64 OpenCode 2.4.2 和 2.7.0 各 18 项 ACP、8 项面板检查，模型端使用回环地址模拟。Windows 托管运行器不代表 Windows 7。
-- Linux 分别用对应 SDK 和 JDK 构建，校验下载的 SDK 和两版 CLI。使用 ZIP 内的 JAR 测试 OpenCode 2.4.2、2.7.0，单独验证 IDEA 平台。每个 JDK 必须完整通过 37 项基础、3 项平台和两组各 26 项联测。[校验程序](scripts/verify-ci.py) 遇到缺项、跳过、版本错配或字节码不符会报错。
+- Windows 托管运行器分别使用 Temurin 11 和 17 编译并执行协议与 CMD 启动测试。随后下载同次 Linux 任务生成的候选 ZIP，加载包内 JAR，运行 [Windows 联测脚本](scripts/ci-windows.py)。每版需通过真实 Windows x64 OpenCode 2.4.2 和 2.7.0 各 18 项 ACP、8 项基础面板、27 项新增功能检查，模型端使用回环地址模拟。Windows 托管运行器不代表 Windows 7。
+- Linux 分别用对应 SDK 和 JDK 构建，校验下载的 SDK 和两版 CLI。使用 ZIP 内的 JAR 测试 OpenCode 2.4.2、2.7.0，单独验证 IDEA 平台。每个 JDK 必须完整通过 37 项基础、3 项平台和两组各 53 项联测。[校验程序](scripts/verify-ci.py) 遇到缺项、跳过、版本错配或字节码不符会报错。
 - 四个任务都成功后，只有本仓库 2021 分支的当前提交可发布。PR 仅测试。发布任务只取同一次运行中经过联测的两份 ZIP，生成 SHA256SUMS.txt，创建指向该提交的 GitHub Pre-release。已有版本标签会跳过，不覆盖旧包。只有发布任务拥有 contents: write。
 - 升版时同步修改 build.gradle.kts、plugin.xml 和 build-local.cmd。测试记录以该次 Actions 日志为准。[各版本实测报告](docs/test-results.md) 记录本地测试与原校验值。工作流脚本见 [Linux 测试](scripts/ci-linux.sh) 和 [发布](scripts/publish-preview.sh)。
 
 ## 协议范围和验收
 
-- 对照 OpenCode [v2.7.0 ACP 服务](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts) 和 [配置选项](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/config-option.ts)。支持 initialize、session/new、session/prompt、session/update、session/request_permission、session/cancel 和 session/set_config_option 模型选择。兼容只返回 models 的旧式 session/set_model。
+- 对照 OpenCode [v2.7.0 ACP 服务](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts) 和 [配置选项](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/config-option.ts)。支持 initialize、session/new、session/list、session/load、session/fork、session/delete、session/prompt、session/update、session/request_permission、session/cancel 和 session/set_config_option 模型、模式和思考深度选择。只支持 OpenCode 2.x。
 - 新建会话使用当前项目的绝对路径。支持中文流式文本、工具标题和思考状态。确认权限时显示工具详情和原始选项，默认取消，关闭对话框也取消。未向代理声明 IDE 端的文件和终端能力。OpenCode 自身可按其权限策略直接操作磁盘、运行命令。仅在受信任的项目中运行，编辑前保存文件并做好版本管理。
 - 兼容版代码位于 [src/legacy/java](src/legacy/java)，测试位于 [src/legacyTest/java](src/legacyTest/java)。保留上游 Kotlin 源码供后续移植，当前两个包聚焦本地 OpenCode 2，提供 IDEA 原生可编辑差异窗口，不包含在线注册表和其他代理预设。原版见 [main](https://github.com/liusj2000/jetbrains-acp/tree/main)。
 - 自动测试使用独立 Java 子进程模拟 ACP，覆盖启动参数、含空格和中文的路径、双向 UTF-8、标准错误大量输出、模型配置、权限允许和取消、会话隔离、取消后再发、错误、超时、退出清理和 Swing 初始化。只有 Windows 运行测试时才实际执行 CMD 包装器。

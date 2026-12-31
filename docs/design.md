@@ -3,7 +3,7 @@
 | 项目 | 约定 |
 | --- | --- |
 | 维护分支 | [2021](https://github.com/liusj2000/jetbrains-acp/tree/2021)，起点 [8742472](https://github.com/liusj2000/jetbrains-acp/commit/874247279b6bf5a8abb17002f02f03832e3a831f) |
-| 版本 | 0.4.1-legacy.3，2026-12-31 |
+| 版本 | 0.4.2-legacy.1，2027-01-01 |
 | 目标环境 | Windows 7 SP1 x64，VxKex NEXT [KexSetup_Release_1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020) |
 | 上层应用 | IntelliJ IDEA 2021.3.x 和 2023.3.x，使用各自的运行时 |
 | 协议基线 | OpenCode 2，[v2.7.0 服务实现](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts)，ACP protocolVersion 1 |
@@ -20,7 +20,7 @@
 | jdk11 | IDEA 2021.3 | 11 | 55 | 213 / 213.* |
 | jdk17 | IDEA 2023.3 | 17 | 61 | 233 / 233.* |
 
-本版只接入本地 ACP Agent。未移植在线注册表、其他 Agent 的预设、跨次会话恢复和终端托管。模型切换以 Agent 提供的选项为准。模式及推理强度选择尚未提供。
+本分支只支持本地 OpenCode 2.x。模型、模式及思考深度按服务端提供的选项切换。用户不需要在线注册表，不引入其他 Agent 预设。
 
 ## 2. 模块和边界
 
@@ -41,9 +41,9 @@ flowchart TD
 | 模块 | 职责与约束 |
 | --- | --- |
 | [AgentPortWindowFactory](../src/legacy/java/com/agentport/jetbrains/AgentPortWindowFactory.java) | 工具窗口适配层。取得项目根目录和当前文件路径，通过 ContentManager.getFactory 创建内容，注册释放回调。 |
-| [AgentPortPanel](../src/legacy/java/com/agentport/jetbrains/AgentPortPanel.java) | 显示中文界面、流式输出、工具标题与权限选项。用连接代号过滤已断开的旧回调。只把成功连接的路径写到用户 Java Preferences。 |
+| [AgentPortPanel](../src/legacy/java/com/agentport/jetbrains/AgentPortPanel.java) | 显示中文界面、流式输出、工具标题与权限选项。用连接代号过滤已断开的旧回调。将成功连接的路径与可选的会话别名写到用户 Java Preferences。 |
 | [AgentCommand](../src/legacy/java/com/agentport/jetbrains/AgentCommand.java) | 解析绝对路径和 PATH，将当前项目设为工作目录，创建独立的标准输入、输出和错误管道。 |
-| [AcpClient](../src/legacy/java/com/agentport/jetbrains/AcpClient.java) | 管理一个进程、一个会话和多个在途请求。通过请求 ID 匹配响应、通过会话 ID 过滤通知。 |
+| [AcpClient](../src/legacy/java/com/agentport/jetbrains/AcpClient.java) | 管理一个进程、一个活动会话和多个在途请求。通过请求 ID 匹配响应、通过会话 ID 过滤通知。 |
 | [OpenCodeProbe](../src/legacy/java/com/agentport/jetbrains/OpenCodeProbe.java) | 使用相同的启动器和协议实现，只建立会话并报告 Agent 和模型数量。无需打开 IDE，依赖 IDEA lib 中的 Gson。 |
 | [ProtocolCheck](../src/legacyTest/java/com/agentport/jetbrains/ProtocolCheck.java) | 在独立 JVM 中模拟协议对端，通过真实进程管道验证通信。测试类不进入插件发行包。 |
 
@@ -83,7 +83,7 @@ sequenceDiagram
 每条消息占一行，使用 UTF-8，文本内部的换行由 JSON 编码。协议和进程诊断分别从 stdout 与 stderr 读取。以下示例省略换行符，ID 仅用于说明。
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"AgentPort","version":"0.4.1"}}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"AgentPort","version":"0.4.2"}}}
 ```
 
 ```json
@@ -153,3 +153,21 @@ flowchart TD
 - 面板串行处理权限请求。完成的差异最多保留 16 个，清屏后清除。调用窗口失效时不再批准请求。操作系统或其他进程在最后一次检查后仍可能写入同一个文件，本设计不提供跨进程锁。
 
 [测试用例与结果](test-results.md) 覆盖协议、文件保护、模型切换、取消、真实 CLI、Swing 事件以及 IDEA 平台。
+
+## 0.4.2 功能设计与参考范围
+
+参考 [ACP Patchbay 功能说明](https://github.com/solutionsunity/acp-patchbay#what-patchbay-adds)。本版使用原生 Swing 和 IntelliJ 平台。配置及凭据沿用当前本地 OpenCode 2。下表同时列出差异。
+
+| 场景 | 本版实现 | 范围 |
+| --- | --- | --- |
+| 会话历史 | 调用 session/list，按项目路径过滤，保留 nextCursor。新建、回放、分叉、删除非当前记录。别名按会话 ID 生成本机键 | 不另存对话，别名不同步到其他机器。原始会话由 OpenCode 保存 |
+| 并行工作 | 每个 IDEA 标签独立进程、事件监听器、队列及审查状态。关闭标签释放进程。状态在标签显示 | 同一标签串行，可排队一条文本。没有系统通知、提示音、独立弹窗或跨 Agent 编排 |
+| 配置与能力 | 解析 configOptions，包括分组值，按 configId 提交。切换或恢复后整组更新。连接能力区分已声明与已完成请求 | 不推测模型能否看图或实际消耗的思考量。仅在返回统计时展示 Token |
+| 编辑器上下文 | 可手动插入选区、已打开的文件路径、@ 路径、服务端命令。显示计划、工具及完成差异。权限和原生审查沿用原设计 | 未做全项目 @ 自动补全、诊断采集、MCP 服务器管理或终端托管。MCP 配置交给 OpenCode |
+| 附件 | AttachmentBar 在事件线程接收粘贴或文件选择，后台读取并编码一批不可变快照。整批校验成功才加入草稿 | 发送时附上内容。图片使用 ACP image，文本与 PDF 用 resource.text 或 resource.blob。历史回放用占位符表示非文本块 |
+
+### 请求顺序和隔离
+
+1. session/load 回复前即可收到回放通知。客户端先设置目标 ID，界面把文本写到独立缓冲。成功后替换历史并清空旧差异。失败时恢复旧 ID 和命令表。历史工具事件不会变成可写的差异。分叉完成后主动 load 新 ID。
+2. 切换期间禁止提交。正在回复时，排队动作锁定文本并记录当时的路径。仅在 end_turn 后继续。断开使先前代号的回调失效，撤回排队、取消和错误均不自动继续。删除记录需要二次确认。
+3. 附件使用 attachment:///文件名 表示，避免在资源 URI 携带父目录。当前文件路径复选框独立生效。按文件数量、字节数、解码前图片宽高及像素数限制资源。JVM 解码器支持范围依运行时变化。外部模型可能拒收不支持的媒体，连接能力只代表 ACP 请求成功。
