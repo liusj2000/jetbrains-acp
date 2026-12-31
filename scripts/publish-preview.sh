@@ -37,7 +37,7 @@ url="https://github.com/$repo"
 cat > notes.md <<EOF
 适用于本地 OpenCode 2 ACP。IDEA 2021.3 选 jdk11，2023.3 选 jdk17。用 Install Plugin from Disk 安装 ZIP。
 
-已通过 Windows 托管环境构建与协议检查、Linux IDEA 无界面平台测试及 OpenCode 2.4.2 和 2.7.0 联测。联测使用本地模拟模型响应。Windows 7 SP1、VxKex NEXT 1.2.3.2463_20261227_2020 和真实模型仍需实机验收。
+两份 ZIP 均在 Windows 与 Linux 上通过真实 OpenCode 2.4.2 和 2.7.0 联测，覆盖 ACP 与 Swing 面板。使用本地模拟模型响应。另通过 Windows 编译和 CMD 检查、Linux IDEA 无界面平台测试。Windows 7 SP1、VxKex NEXT 1.2.3.2463_20261227_2020 和真实模型仍需实机验收。
 
 [安装说明]($url/blob/$GITHUB_SHA/README.md) · [本次构建与测试日志]($url/actions/runs/$GITHUB_RUN_ID) · [测试用例]($url/blob/$GITHUB_SHA/docs/test-results.md)
 EOF

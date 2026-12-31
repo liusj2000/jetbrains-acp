@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   windows:
+    needs: linux
     name: Windows JDK ${{ matrix.java }}
     runs-on: windows-latest
     timeout-minutes: 35
@@ -27,9 +28,36 @@ jobs:
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+      - name: Record Windows runner specifications before building
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+          $cs = Get-CimInstance Win32_ComputerSystem
+          $ubr = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion').UBR
+          "HOST OS=$($os.Caption) $($os.Version).$ubr $($os.OSArchitecture) Image=$env:ImageOS/$env:ImageVersion"
+          "HOST CPU=$($cpu.Name) vCPU=$($cs.NumberOfLogicalProcessors) RAM_GiB=$([math]::Round($cs.TotalPhysicalMemory / 1GB, 2))"
+          "HOST Workspace=$((Get-Location).Drive.Name):"
+          Get-CimInstance Win32_LogicalDisk -Filter "DriveType=3" | ForEach-Object {
+            "HOST Volume=$($_.DeviceID) Size_GiB=$([math]::Round($_.Size / 1GB, 2)) Free_GiB=$([math]::Round($_.FreeSpace / 1GB, 2))"
+          }
       - name: Compile and run protocol and CMD launcher checks
         shell: cmd
         run: gradlew.bat --no-daemon --console=plain buildPlugin -PtargetJava=${{ matrix.java }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-jdk${{ matrix.java }}
+          path: build/candidate
+      - name: Run real Windows OpenCode 2.4.2 and 2.7.0 against the release ZIP
+        shell: cmd
+        run: python -X utf8 scripts/ci-windows.py ${{ matrix.java }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-logs-jdk${{ matrix.java }}
+          path: build/evidence/windows-jdk${{ matrix.java }}/
+          retention-days: 14
+          if-no-files-found: warn
 
   linux:
     name: IDEA and OpenCode 2 on JDK ${{ matrix.java }}

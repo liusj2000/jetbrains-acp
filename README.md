@@ -6,8 +6,8 @@
 
 | IDEA 版本 | 平台构建号 | 编译目标 | 当前源代码构建文件名 |
 | --- | --- | --- | --- |
-| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.4.zip |
-| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.4.zip |
+| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.5.zip |
+| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.5.zip |
 
 两个包使用相同插件 ID。每套 IDEA 只安装对应的一个。插件运行使用 IDE 的运行时，编译时才需要完整 JDK。IDEA、其 JVM 和 OpenCode 需要事先能在该机器上启动。未在 Windows 7 实机上验证这两套组合。
 
@@ -74,7 +74,7 @@ gradlew.bat probeOpenCode -PtargetJava=17 "-Popencode=D:\Tools\OpenCode\opencode
 
 仓库的 Workflow permissions 可保持默认只读。只有发布任务单独声明 `contents: write`。此流程不创建或审批 PR，无需为它开启该选项。外部贡献者的 PR 审批策略可以保留。若推送后未见任何任务，先以仓库所有者身份在 Actions 选项卡确认已启用此 Fork 的工作流，再检查 Actions → General 中是否允许使用官方 actions/* 组件。
 
-- Windows 托管运行器分别使用 Temurin 11 和 17 编译并执行协议与 CMD 启动测试。Windows 托管运行器不代表 Windows 7。
+- Windows 托管运行器分别使用 Temurin 11 和 17 编译并执行协议与 CMD 启动测试。随后下载同次 Linux 任务生成的候选 ZIP，加载包内 JAR，运行 [Windows 联测脚本](scripts/ci-windows.py)。每版需通过真实 Windows x64 OpenCode 2.4.2 和 2.7.0 各 18 项 ACP、8 项面板检查，模型端使用回环地址模拟。Windows 托管运行器不代表 Windows 7。
 - Linux 分别用对应 SDK 和 JDK 构建，校验下载的 SDK 和两版 CLI。使用 ZIP 内的 JAR 测试 OpenCode 2.4.2、2.7.0，单独验证 IDEA 平台。每个 JDK 必须完整通过 37 项基础、3 项平台和两组各 26 项联测。[校验程序](scripts/verify-ci.py) 遇到缺项、跳过、版本错配或字节码不符会报错。
 - 四个任务都成功后，只有本仓库 2021 分支的当前提交可发布。PR 仅测试。发布任务只取同一次运行中经过联测的两份 ZIP，生成 SHA256SUMS.txt，创建指向该提交的 GitHub Pre-release。已有版本标签会跳过，不覆盖旧包。只有发布任务拥有 contents: write。
 - 升版时同步修改 build.gradle.kts、plugin.xml 和 build-local.cmd。测试记录以该次 Actions 日志为准。[各版本实测报告](docs/test-results.md) 记录本地测试与原校验值。工作流脚本见 [Linux 测试](scripts/ci-linux.sh) 和 [发布](scripts/publish-preview.sh)。

@@ -48,19 +48,23 @@ def verify_zip(path, java, version):
         for name in z.namelist():
             if name.endswith(".class"):
                 require(name.startswith("com/agentport/jetbrains/") and
-                        not any(t in name for t in ("Check", "LiveAcp", "PanelAcp")), name)
+                        not any(t in name for t in ("Check", "LiveAcp", "PanelAcp", "TestPreferences")), name)
                 require(struct.unpack(">H", z.read(name)[6:8])[0] == java + 44, name)
     print("Verified", path)
+
+
+def verify_live(logs):
+    for cli in ("2.4.2", "2.7.0"):
+        output = checks(logs / f"{cli}-core.log", ids("L", 17) | {"L08a"})
+        require(f"PASS L01 OpenCode {cli} " in output, "unexpected OpenCode version")
+        checks(logs / f"{cli}-panel.log", ids("S", 8))
 
 
 def run(java):
     logs = Path(f"build/evidence/jdk{java}")
     checks(logs / "build.log", ids("D", 10) | ids("P", 4) | ids("G", 14) | ids("M", 4) | ids("A", 5))
     checks(logs / "platform.log", ids("I", 3))
-    for cli in ("2.4.2", "2.7.0"):
-        output = checks(logs / f"{cli}-core.log", ids("L", 17) | {"L08a"})
-        require(f"PASS L01 OpenCode {cli} " in output, "unexpected OpenCode version")
-        checks(logs / f"{cli}-panel.log", ids("S", 8))
+    verify_live(logs)
     version = ET.parse("src/main/resources/META-INF/plugin.xml").findtext("version")
     require(re.fullmatch(r"\d+\.\d+\.\d+-legacy\.\d+", version), "invalid version")
     archives = list(Path(f"build/jdk{java}/distributions").glob("*.zip"))

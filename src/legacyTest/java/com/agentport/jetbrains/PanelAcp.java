@@ -37,9 +37,10 @@ public final class PanelAcp {
 
     public static void main(String[] args) throws Exception {
         Path dir = Path.of("").toAbsolutePath();
-        if (!Files.exists(dir.resolve(".agentport-fixture")) || !System.getProperty("os.name").equals("Linux")
+        if (!Files.exists(dir.resolve(".agentport-fixture"))
+                || !TestPreferences.class.getName().equals(System.getProperty("java.util.prefs.PreferencesFactory"))
                 || !Path.of(System.getProperty("java.util.prefs.userRoot")).startsWith(dir.getParent()))
-            throw new IllegalStateException("Run using the isolated Linux fixture only");
+            throw new IllegalStateException("Run using the isolated test fixture only");
         Path sample = dir.resolve("Radio.txt");
         Files.writeString(sample, "timeout=1000\n", StandardOpenOption.CREATE_NEW);
         AtomicInteger decisions = new AtomicInteger();

@@ -77,7 +77,7 @@ class Model(BaseHTTPRequestHandler):
             pass
 
 
-def main(java, opencode, classpath, mode="core"):
+def main(java, opencode, classpath, mode="core", log=None):
     test = {"core": "LiveAcp", "panel": "PanelAcp"}[mode]
     java, opencode = str(Path(java).resolve()), str(Path(opencode).resolve())
     cp = os.pathsep.join(os.path.abspath(part) for part in classpath.split(os.pathsep))
@@ -108,12 +108,26 @@ def main(java, opencode, classpath, mode="core"):
                    OPENCODE_DISABLE_MODELS_FETCH="true", OPENCODE_MODELS_PATH=str(root / "models.json"),
                    OPENCODE_FLAGS="-full_codemode", XDG_CONFIG_HOME=str(root / "xdg"), XDG_DATA_HOME=str(root / "data"),
                    XDG_STATE_HOME=str(root / "state"), XDG_CACHE_HOME=str(root / "cache"))
+        if os.name == "nt":
+            for name in ("APPDATA", "LOCALAPPDATA", "TEMP", "TMP"):
+                location = root / name
+                location.mkdir()
+                env[name] = str(location)
         threading.Thread(target=http.serve_forever, daemon=True).start()
         try:
-            subprocess.run([java, "-Dfile.encoding=UTF-8", "-Djava.awt.headless=true",
+            command = [str(java), "-Dfile.encoding=UTF-8", "-Djava.awt.headless=true",
+                            "-Djava.util.prefs.PreferencesFactory=com.agentport.jetbrains.TestPreferences",
                             "-Djava.util.prefs.userRoot=" + str(root / "prefs"), "-cp", cp,
-                            "com.agentport.jetbrains." + test, opencode],
-                           check=True, timeout=200, cwd=cwd, env=env)
+                            "com.agentport.jetbrains." + test, str(opencode)]
+            if log is None:
+                subprocess.run(command, check=True, timeout=200, cwd=cwd, env=env)
+            else:
+                with log.open("wb") as stream:
+                    try:
+                        subprocess.run(command, check=True, timeout=200, cwd=cwd, env=env, stdout=stream)
+                    finally:
+                        stream.flush()
+                        print(log.read_text(encoding="utf-8", errors="replace"), flush=True)
         finally:
             http.shutdown()
 
