@@ -1,7 +1,7 @@
 <idea-plugin>
     <id>com.agentport.jetbrains-acp</id>
     <name>AgentPort</name>
-    <version>0.4.0-legacy.2</version>
+    <version>0.4.1-legacy.3</version>
     <idea-version since-build="@BUILD@" until-build="@BUILD@.*"/>
     <vendor url="https://github.com/liusj2000/jetbrains-acp">AgentPort community fork</vendor>
     <description><![CDATA[

@@ -1,7 +1,7 @@
 plugins { java }
 
 group = "com.agentport"
-version = "0.4.0-legacy.2"
+version = "0.4.1-legacy.3"
 
 // Keep the upstream Kotlin sources for forward ports. Only the selected backport
 // is packaged here. Gradle's java plugin does not impose a minimum IDEA version.
@@ -43,7 +43,7 @@ val sdk = platform(sdkVersion, "idea" + buildNumber + "Home", buildNumber)
 dependencies {
     compileOnly(sdk)
     // At runtime use the Gson provided by the IDE, as in upstream RegistryClient.
-    testImplementation("com.google.code.gson:gson:2.8.9")
+    testImplementation(sdk)
 }
 
 tasks.withType<JavaCompile>().configureEach {

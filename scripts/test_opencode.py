@@ -1,0 +1,122 @@
+"""Real OpenCode ACP smoke tests using a loopback-only deterministic SSE model.
+Usage: python scripts/test_opencode.py JAVA_EXE OPENCODE_EXE CLASSPATH [core|panel]
+"""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+
+class Model(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        messages = request["messages"]
+        prompt = json.dumps(messages, ensure_ascii=False)
+        cases = re.findall("ACP_CASE_([A-Z]+)", prompt)
+        case = cases[-1] if cases else "OTHER"
+        last = messages[-1]["role"]
+        text = "done"
+        tool = None
+        if case == "HELLO":
+            text = "你好，电台 🌊"
+        elif case == "MEMORY":
+            text = "HISTORY_OK" if "你好，电台" in prompt else "NO_HISTORY"
+        elif case == "MODEL":
+            text = "MODEL_OK" if request["model"] == "second" else "WRONG_MODEL"
+        elif case == "CANCEL":
+            text = "WAIT"
+        elif case == "RESUME":
+            text = "RESUMED"
+        elif case in ("READ", "DENY", "APPROVE", "ADD", "MANUAL"):
+            if last == "tool":
+                text = "READ_OK" if "timeout=1000" in json.dumps(messages[-1]) else "DONE"
+            elif last == "user":
+                path = str(self.server.sample)
+                if case == "ADD":
+                    tool = ("write", {"path": str(self.server.sample.with_name("New.txt")), "content": "new content\n"})
+                elif case == "MANUAL":
+                    tool = ("edit", {"path": path, "oldString": "timeout=3000", "newString": "timeout=5000"})
+                elif case == "READ":
+                    tool = ("read", {"path": path})
+                else:
+                    tool = ("edit", {"path": path, "oldString": "timeout=1000", "newString": "timeout=3000"})
+        print("local model", case, last, request.get("model"), tool[0] if tool else "text", file=sys.stderr)
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+
+        def chunk(delta, finish=None):
+            self.wfile.write(("data: " + json.dumps(
+                {"choices": [{"delta": delta, "finish_reason": finish, "index": 0}], "usage": None},
+                ensure_ascii=False) + "\n\n").encode())
+            self.wfile.flush()
+
+        try:
+            chunk({"role": "assistant"})
+            if tool:
+                chunk({"tool_calls": [{"index": 0, "id": "call_" + case, "type": "function",
+                                       "function": {"name": tool[0], "arguments": json.dumps(tool[1])}}]})
+                chunk({}, "tool_calls")
+            else:
+                chunk({"content": text[:4]})
+                if case == "CANCEL":
+                    time.sleep(25)
+                chunk({"content": text[4:]})
+                chunk({}, "stop")
+            self.wfile.write(b'data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":2,"total_tokens":12}}\n\ndata: [DONE]\n\n')
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+def main(java, opencode, classpath, mode="core"):
+    test = {"core": "LiveAcp", "panel": "PanelAcp"}[mode]
+    java, opencode = str(Path(java).resolve()), str(Path(opencode).resolve())
+    cp = os.pathsep.join(os.path.abspath(part) for part in classpath.split(os.pathsep))
+    with tempfile.TemporaryDirectory(prefix="agentport-") as directory, ThreadingHTTPServer(("127.0.0.1", 0), Model) as http:
+        root = Path(directory)
+        cwd = root / "中文 project"
+        config = root / "config"
+        cwd.mkdir()
+        config.mkdir()
+        (cwd / ".agentport-fixture").touch()
+        http.sample = cwd / "Radio.txt"
+        models = {name: {"name": name, "capabilities": {"tools": True, "input": ["text"], "output": ["text"]},
+                         "cost": {"input": 0, "output": 0}, "limit": {"context": 100000, "output": 10000}}
+                  for name in ("first", "second")}
+        provider = {"name": "Test", "package": "aisdk:@ai-sdk/openai-compatible", "models": models,
+                    "settings": {"apiKey": "test-key", "baseURL": "http://127.0.0.1:%d/v1" % http.server_port}}
+        policy = [{"action": "*", "resource": "*", "effect": "deny"},
+                  {"action": "read", "resource": "*", "effect": "allow"},
+                  {"action": "edit", "resource": "*", "effect": "ask"}]
+        (config / "opencode.json").write_text(json.dumps({"update": "disable", "model": "test/first",
+                "permissions": policy, "providers": {"test": provider}}), encoding="utf-8")
+        (root / "models.json").write_text("{}", encoding="utf-8")
+        env = {k: v for k, v in os.environ.items() if k.upper() in
+               ("SYSTEMROOT", "COMSPEC", "WINDIR", "PATH", "PATHEXT", "LANG", "TEMP", "TMP")}
+        env.update(HOME=directory, USERPROFILE=directory, OPENCODE_TEST_HOME=directory,
+                   OPENCODE_CONFIG_DIR=str(config), OPENCODE_DB=str(root / "opencode.db"),
+                   OPENCODE_DISABLE_AUTOUPDATE="true", OPENCODE_DISABLE_FILEWATCHER="true",
+                   OPENCODE_DISABLE_MODELS_FETCH="true", OPENCODE_MODELS_PATH=str(root / "models.json"),
+                   OPENCODE_FLAGS="-full_codemode", XDG_CONFIG_HOME=str(root / "xdg"), XDG_DATA_HOME=str(root / "data"),
+                   XDG_STATE_HOME=str(root / "state"), XDG_CACHE_HOME=str(root / "cache"))
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        try:
+            subprocess.run([java, "-Dfile.encoding=UTF-8", "-Djava.awt.headless=true",
+                            "-Djava.util.prefs.userRoot=" + str(root / "prefs"), "-cp", cp,
+                            "com.agentport.jetbrains." + test, opencode],
+                           check=True, timeout=200, cwd=cwd, env=env)
+        finally:
+            http.shutdown()
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
