@@ -1,13 +1,13 @@
 # AgentPort · OpenCode 2 ACP 兼容版
 
-[预发布安装包与 SHA-256](releases/v0.4.1-legacy.3/README.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
+[GitHub Releases](https://github.com/liusj2000/jetbrains-acp/releases) · [已测试的 .3 版安装包与 SHA-256](releases/v0.4.1-legacy.3/README.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
 
 本分支 `2021` 面向 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。插件使用 IDEA 自带的 Swing 和 Gson，直接启动本地 OpenCode 2，以 UTF-8 通过标准输入、标准输出交换 ACP JSON-RPC 消息。无需 JetBrains AI 订阅、JCEF 或交互式控制台。
 
-| IDEA 版本 | 平台构建号 | 编译目标 | 安装包 |
+| IDEA 版本 | 平台构建号 | 编译目标 | 当前源代码构建文件名 |
 | --- | --- | --- | --- |
-| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.3.zip |
-| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.3.zip |
+| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.4.zip |
+| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.4.zip |
 
 两个包使用相同插件 ID。每套 IDEA 只安装对应的一个。插件运行使用 IDE 的运行时，编译时才需要完整 JDK。IDEA、其 JVM 和 OpenCode 需要事先能在该机器上启动。未在 Windows 7 实机上验证这两套组合。
 
@@ -67,6 +67,15 @@ gradlew.bat buildPlugin -PtargetJava=11
 gradlew.bat buildPlugin -PtargetJava=17
 gradlew.bat probeOpenCode -PtargetJava=17 "-Popencode=D:\Tools\OpenCode\opencode.exe"
 ```
+
+## GitHub Actions 自动预发布
+
+[工作流](.github/workflows/build.yml) 在 2021 分支收到推送及指向该分支的 PR 时运行。第一次使用 Fork 时，请在 [Actions](https://github.com/liusj2000/jetbrains-acp/actions) 核对是否已启用。启用后需推送新提交才能触发。无需在仓库保存个人访问令牌。
+
+- Windows 托管运行器分别使用 Temurin 11 和 17 编译并执行协议与 CMD 启动测试。Windows 托管运行器不代表 Windows 7。
+- Linux 分别用对应 SDK 和 JDK 构建，校验下载的 SDK 和两版 CLI。使用 ZIP 内的 JAR 测试 OpenCode 2.4.2、2.7.0，单独验证 IDEA 平台。每个 JDK 必须完整通过 37 项基础、3 项平台和两组各 26 项联测。[校验程序](scripts/verify-ci.py) 遇到缺项、跳过、版本错配或字节码不符会报错。
+- 四个任务都成功后，只有本仓库 2021 分支的当前提交可发布。PR 仅测试。发布任务只取同一次运行中经过联测的两份 ZIP，生成 SHA256SUMS.txt，创建指向该提交的 GitHub Pre-release。已有版本标签会跳过，不覆盖旧包。只有发布任务拥有 contents: write。
+- 升版时同步修改 build.gradle.kts、plugin.xml 和 build-local.cmd。测试记录以该次 Actions 日志为准。[上一版实测报告](docs/test-results.md) 保留原校验值。工作流脚本见 [Linux 测试](scripts/ci-linux.sh) 和 [发布](scripts/publish-preview.sh)。
 
 ## 协议范围和验收
 

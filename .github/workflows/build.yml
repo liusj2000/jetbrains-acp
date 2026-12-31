@@ -11,24 +11,80 @@ permissions:
   contents: read
 
 jobs:
-  package:
+  windows:
+    name: Windows JDK ${{ matrix.java }}
+    runs-on: windows-latest
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         java: [11, 17]
-    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Compile against the target IDEA SDK and run ACP subprocess tests
+      - name: Compile and run protocol and CMD launcher checks
         shell: cmd
-        run: gradlew.bat --no-daemon buildPlugin -PtargetJava=${{ matrix.java }}
+        run: gradlew.bat --no-daemon --console=plain buildPlugin -PtargetJava=${{ matrix.java }}
+
+  linux:
+    name: IDEA and OpenCode 2 on JDK ${{ matrix.java }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [11, 17]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Build, test the IDEA platform and run two real OpenCode versions
+        run: bash scripts/ci-linux.sh ${{ matrix.java }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-jdk${{ matrix.java }}
+          path: build/evidence/jdk${{ matrix.java }}/
+          retention-days: 14
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: AgentPort-jdk${{ matrix.java }}
+          name: tested-jdk${{ matrix.java }}
           path: build/jdk${{ matrix.java }}/distributions/*.zip
           if-no-files-found: error
+
+  release:
+    name: Publish both tested archives
+    needs: [windows, linux]
+    if: >-
+      success() && github.repository == 'liusj2000/jetbrains-acp' &&
+      github.ref == 'refs/heads/2021' && github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: release-agentport-2021
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tested-jdk*
+          path: build/release
+          merge-multiple: true
+      - name: Verify paired artifacts and publish a new prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-preview.sh

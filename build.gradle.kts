@@ -1,7 +1,7 @@
 plugins { java }
 
 group = "com.agentport"
-version = "0.4.1-legacy.3"
+version = "0.4.1-legacy.4"
 
 // Keep the upstream Kotlin sources for forward ports. Only the selected backport
 // is packaged here. Gradle's java plugin does not impose a minimum IDEA version.
@@ -80,4 +80,10 @@ tasks.register<JavaExec>("probeOpenCode") {
     classpath = sourceSets.test.get().runtimeClasspath
     mainClass.set("com.agentport.jetbrains.OpenCodeProbe")
     args(providers.gradleProperty("opencode").orElse("").get())
+}
+
+// CI publishes the archive it tested. Avoid timestamp-only differences on rebuild.
+tasks.withType<AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }
