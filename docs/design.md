@@ -1,0 +1,122 @@
+# AgentPort 旧版 IDEA 插件设计说明
+
+| 项目 | 约定 |
+| --- | --- |
+| 维护分支 | [2021](https://github.com/liusj2000/jetbrains-acp/tree/2021)，起点 [8742472](https://github.com/liusj2000/jetbrains-acp/commit/874247279b6bf5a8abb17002f02f03832e3a831f) |
+| 版本 | 0.3.0-legacy.1，2026-12-31 |
+| 目标环境 | Windows 7 SP1 x64，VxKex NEXT [KexSetup_Release_1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020) |
+| 上层应用 | IntelliJ IDEA 2021.3.x 和 2023.3.x，使用各自的运行时 |
+| 协议基线 | OpenCode 2，[v2.7.0 服务实现](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts)，ACP protocolVersion 1 |
+| 相关文件 | [安装与编译](../README.md) · [问题、措施与实测边界](issues.md) |
+
+## 1. 设计目标与取舍
+
+使开发者留在现有 IDEA 内完成 OpenCode 2 会话。Windows 7 上只需插件与 Agent 的标准输入输出管道。模型地址、API 密钥、授权和工具策略由 OpenCode 维护。插件不托管模型，不需要开启本机 HTTP 监听端口。
+
+原版依赖 Java 21、Kotlin 协程和新版 IntelliJ 平台。分支采用独立 Java 源集，保留原 Kotlin 代码以便比对和后续移植。两套产物使用同一份 Java 源码和插件 ID，各自限制 IDEA 构建号。这样可以在编译时发现对应 SDK 的接口变化，并阻止 213 误装 Java 17 包。
+
+| 产物 | SDK | Java 目标 | class 主版本 | plugin.xml 的 since / until |
+| --- | --- | --- | --- | --- |
+| jdk11 | IDEA 2021.3 | 11 | 55 | 213 / 213.* |
+| jdk17 | IDEA 2023.3 | 17 | 61 | 233 / 233.* |
+
+本版只接入本地 ACP Agent。未移植在线注册表、其他 Agent 的预设、上游 IDE 差异写入、跨次会话恢复和终端托管。模型切换以 Agent 提供的选项为准。模式及推理强度选择尚未提供。
+
+## 2. 模块和边界
+
+```mermaid
+flowchart TD
+    A["IDEA 工具窗口"] --> B["AgentPortWindowFactory"]
+    B --> C["AgentPortPanel · Swing"]
+    C --> D["AgentCommand · 解析和启动"]
+    D --> E["OpenCode 2 子进程"]
+    C <--> F["AcpClient · 会话与请求"]
+    F <-->|"UTF-8 JSON-RPC"| E
+    E --> G["OpenCode 配置的模型服务"]
+    E --> H["工作目录和本地工具"]
+```
+
+| 模块 | 职责与约束 |
+| --- | --- |
+| [AgentPortWindowFactory](../src/legacy/java/com/agentport/jetbrains/AgentPortWindowFactory.java) | 唯一使用 IntelliJ API 的适配层。取得项目根目录和当前文件路径，通过 ContentManager.getFactory 创建内容，注册释放回调。 |
+| [AgentPortPanel](../src/legacy/java/com/agentport/jetbrains/AgentPortPanel.java) | 显示中文界面、流式输出、工具标题与权限选项。用连接代号过滤已断开的旧回调。只把成功连接的路径写到用户 Java Preferences。 |
+| [AgentCommand](../src/legacy/java/com/agentport/jetbrains/AgentCommand.java) | 解析绝对路径和 PATH，将当前项目设为工作目录，创建独立的标准输入、输出和错误管道。 |
+| [AcpClient](../src/legacy/java/com/agentport/jetbrains/AcpClient.java) | 管理一个进程、一个会话和多个在途请求。通过请求 ID 匹配响应、通过会话 ID 过滤通知。 |
+| [OpenCodeProbe](../src/legacy/java/com/agentport/jetbrains/OpenCodeProbe.java) | 使用相同的启动器和协议实现，只建立会话并报告 Agent 和模型数量。无需打开 IDE，依赖 IDEA lib 中的 Gson。 |
+| [ProtocolCheck](../src/legacyTest/java/com/agentport/jetbrains/ProtocolCheck.java) | 在独立 JVM 中模拟协议对端，通过真实进程管道验证通信。测试类不进入插件发行包。 |
+
+## 3. 连接和会话流程
+
+```mermaid
+sequenceDiagram
+    participant UI as IDEA 面板
+    participant C as AcpClient
+    participant O as OpenCode 2
+    UI->>O: 在项目根目录启动 exe acp
+    UI->>C: 绑定进程管道
+    C->>O: initialize
+    O-->>C: protocolVersion、agentInfo
+    C->>O: session/new
+    O-->>C: sessionId、configOptions
+    C-->>UI: 允许发送和选择模型
+    UI->>C: 用户输入
+    C->>O: session/prompt
+    loop 流式输出
+        O-->>C: session/update
+        C-->>UI: 增量显示
+    end
+    opt Agent 请求授权
+        O->>C: session/request_permission
+        C->>UI: 展示选项
+        UI-->>C: 选中或取消
+        C-->>O: 对原请求 ID 返回 outcome
+    end
+    opt 用户停止
+        C->>O: session/cancel 通知
+    end
+    O-->>C: 对 prompt 返回 stopReason
+    C-->>UI: 恢复输入
+```
+
+每条消息占一行，使用 UTF-8，文本内部的换行由 JSON 编码。协议和进程诊断分别从 stdout 与 stderr 读取。以下示例省略换行符，ID 仅用于说明。
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"AgentPort","version":"0.3.0"}}}
+```
+
+```json
+{"jsonrpc":"2.0","id":2,"method":"session/new","params":{"cwd":"D:\\work\\radio","mcpServers":[]}}
+```
+
+```json
+{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"s1","prompt":[{"type":"text","text":"请解释当前文件"}]}}
+```
+
+| 消息 | 处理规则 |
+| --- | --- |
+| initialize | 要求协议版本 1。如果 agentInfo 明确报告 OpenCode 1.x，则终止并提示选择 2.x。没有有效版本信息时，用户仍需用 --version 核实。 |
+| session/new | 项目根目录必须有效，返回非空 sessionId 后进入就绪状态。项目路径缺失时拒绝在用户主目录启动。 |
+| session/update | 处理 agent_message_chunk、agent_thought_chunk、tool_call、tool_call_update 和 config_option_update。未知通知忽略。 |
+| session/request_permission | 保留原始请求 ID 和 optionId，默认取消，关闭窗口也取消。未知会话不会获准。未实现的方法返回 -32601。 |
+| session/set_config_option | 根据 [OpenCode 模型选项](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/config-option.ts) 发送 configId 和 value。兼容旧 models 字段及 session/set_model。 |
+| session/cancel | 不带 ID。停止按钮等待原 prompt 结束。对端一直无响应时可断开，再创建新会话。 |
+
+## 4. 线程、超时和资源
+
+- Swing 事件线程只操作控件。进程创建在后台进行。stdout 读取、stderr 排空和串行写入各用独立线程，避免写入交错或错误管道阻塞。模态权限对话框通过事件线程展示。
+- 初始化、新会话和模型设置每个请求有 45 秒超时。模型推理没有固定的总时限。检查程序最多等待两次握手共 95 秒。启动失败、解析异常、对端关闭管道时解除挂起的请求。
+- 同一面板一次只发送一个 prompt。清屏只清本地文本。断开和项目释放时结束进程及可识别的后代进程，并忽略旧连接返回的数据。进程树清理依赖运行时和操作系统支持，批处理启动的后代需实机检查。
+- 插件只保留最近 2048 个 stderr 字符供诊断。聊天记录保存在面板内存，长会话可用清屏减少显示开销。关闭后 OpenCode 自身的会话持久化由其配置决定。
+
+## 5. Windows 7 与权限设计
+
+1. 优先指定已经启用 VxKex 的真正 EXE，参数列表只有路径和 acp。无需 ConPTY、交互式 TUI、PowerShell 或 WebView2。离线打包脚本会用 Windows PowerShell 处理 XML，插件启动不调用它。
+2. 未指定时仅从绝对 PATH 项解析候选程序。没有自动添加项目路径。批处理包装器使用 SystemRoot 下的 cmd.exe /d /v:off /c，限制特殊字符，不拼接模型输出或提示词。安装位置含括号等字符时建议直接指定 EXE。
+3. 不把插件授权视作系统沙箱。客户端未声明 fs 或 terminal 能力，OpenCode 可在其自身策略允许范围内执行本地工具。未保存编辑器内容不会自动注入，勾选文件上下文时仅附带路径。应在可信项目中运行。
+4. VxKex 安装和 EXE 兼容设置由使用者控制。本分支不改注册表中的 VxKex 配置，也不替换模型设置。安装包校验方式见 README。
+
+## 6. 构建和验收门槛
+
+正式构建用目标 IDEA 的 lib 编译，Gradle 参数为 -PtargetJava=11 或 17，离线入口为 build-local.cmd。检查 ZIP 顶层 AgentPort/lib、JAR 中的 META-INF/plugin.xml、图标、工厂类和所有 class 主版本。不得把 IntelliJ 编译接口、测试夹具或另一份 Gson 打进主包。
+
+实机验收要分别记录操作系统、VxKex 完整构建号、IDE Build、IDE Runtime、OpenCode --version 和可执行文件路径。依次运行握手检查、打开工具窗口、发送中文、切换模型、拒绝一次权限、取消长任务、再次发送、关闭项目检查残留。各项证据和风险见 [问题记录](issues.md)。

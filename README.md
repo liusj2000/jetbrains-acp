@@ -1,5 +1,7 @@
 # AgentPort · OpenCode 2 ACP 兼容版
 
+[设计说明](docs/design.md) · [问题原因、解决措施与回归记录](docs/issues.md)
+
 本分支 `2021` 面向 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。插件使用 IDEA 自带的 Swing 和 Gson，直接启动本地 OpenCode 2，以 UTF-8 通过标准输入、标准输出交换 ACP JSON-RPC 消息。无需 JetBrains AI 订阅、JCEF 或交互式控制台。
 
 | IDEA 版本 | 平台构建号 | 编译目标 | 安装包 |
