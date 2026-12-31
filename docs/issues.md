@@ -1,10 +1,17 @@
 # 开发问题、原因及解决措施记录
 
-**日期**　2026-12-31　**分支**　2021　**当前版本**　0.4.1-legacy.3
+**日期**　2026-12-31　**分支**　2021　**当前版本**　0.4.1-legacy.5
 
 本记录把实际执行、源码审查和环境限制分开。下文的“模拟通过”指独立进程按 ACP 交换真实管道数据，不能代替 OpenCode 2、IDEA 或 Windows 7 的实机验收。背景参见 [设计说明](design.md)。
 
-## 本版新增问题及复测结论
+## 0.4.1-legacy.5 Windows 联测
+
+| 编号 | 现象 | 原因 | 措施 | 证据 |
+| --- | --- | --- | --- | --- |
+| P23 | 旧版 Windows 仅执行基础检查 | 面板脚本限定 Linux，Windows 的 Java Preferences 默认会访问注册表 | 测试 JVM 使用内存首选项，隔离临时目录、模型配置和数据库，保留一次性目录校验 | [双版本 Windows 结果](test-results.md)，每台 89 项通过 |
+| P24 | 无法从 Windows 编译成功判断发布 ZIP 的真实协议行为 | 原 Windows 任务没有启动真实 Agent，发布 ZIP 由 Linux 构建 | Windows 直接取同次 Linux 候选包，分别运行经 SHA-256 校验的官方 2.4.2 和 2.7.0 EXE。任一任务失败均阻止发布 | [Actions 52993723459](https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459) 两份 ZIP 校验与发布资产一致 |
+
+## 0.4.1-legacy.3 新增问题及复测结论
 
 本版已恢复 SDK 下载，重新用两个真实 JDK、两版 IDEA SDK 和两个 OpenCode 2 版本执行构建及联调。以 [本版测试报告](test-results.md) 和 [日志](test-logs) 为准。下方 0.3.0 的环境限制及校验值仅作历史记录。
 

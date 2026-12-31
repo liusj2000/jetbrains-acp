@@ -1,6 +1,6 @@
 # AgentPort · OpenCode 2 ACP 兼容版
 
-[GitHub Releases](https://github.com/liusj2000/jetbrains-acp/releases) · [已测试的 .3 版安装包与 SHA-256](releases/v0.4.1-legacy.3/README.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
+[下载 0.4.1-legacy.5](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.1-legacy.5) · [已测试的 .3 版安装包与 SHA-256](releases/v0.4.1-legacy.3/README.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
 
 本分支 `2021` 面向 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。插件使用 IDEA 自带的 Swing 和 Gson，直接启动本地 OpenCode 2，以 UTF-8 通过标准输入、标准输出交换 ACP JSON-RPC 消息。无需 JetBrains AI 订阅、JCEF 或交互式控制台。
 

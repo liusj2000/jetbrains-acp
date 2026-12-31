@@ -1,0 +1,103 @@
+IDEA and OpenCode 2 on JDK 17
+https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459/job/164082486163
+Image: ubuntu-24.04
+PASS D01 2 text snapshots, CRLF normalized, new file marked
+PASS D02 4 malformed/unsafe snapshots skipped
+PASS D03 3 blocks, all accepted
+PASS D04 middle deletion rejected
+PASS D05 all changes restored
+PASS D06 only deletion applied
+PASS D07 no-op has 0 blocks
+PASS D08 empty file and final newline preserved
+PASS D09 bounded LCS fallback
+PASS D10 1000 deterministic old/new round trips, seed 213233
+PASS P01 allow_once selected by kind
+PASS P02 modified draft cannot approve original
+PASS P03 reject_once or cancel
+PASS P04 no permanent approval
+PASS M01 second file stale, zero writes
+PASS M02 second write failed, first document restored
+PASS M03 duplicate path rejected before any additional write
+PASS M04 partial selection and manual draft applied to two memory documents
+PASS G01 UTF-8 BOM/CRLF validated, disk untouched
+PASS G02 存在未保存的编辑，请先处理并重新审查
+PASS G03 文件只读
+PASS G04 编辑器内容已变化，停止覆盖
+PASS G05 结果过大、含空字符或无法按原编码保存
+PASS G06 磁盘文件已变化，请刷新后重新审查
+PASS G07 completed snapshot checked against new text
+PASS G08 文件不在项目内
+PASS G09 禁止通过版本库目录或符号链接写入
+PASS G10 不支持网络路径或数据流
+PASS G11 新增、删除或清空只能预览
+PASS G12 新增、删除或清空只能预览
+PASS G13 目标不是项目内的现有普通文件
+PASS G14 禁止通过版本库目录或符号链接写入
+PASS A01 command resolution, absolute override, shell guards
+PASS A02 handshake, UTF-8, stderr, model, session isolation, permissions, cancel, cleanup
+PASS A03 ACP diff preview rejected and completed update received
+PASS A04 timeout, exit, v1 and JSON-RPC error
+PASS A05 headless Swing panel initialized and disconnected
+BUILD SUCCESSFUL in 43s
+PASS I01 native diff and editable draft isolated
+PASS I02 IDEA document command + native undo
+PASS I03 AgentPortWindowFactory attached panel to real ContentManager with ToolWindow proxy
+PASS L01 OpenCode 2.4.2 initialize + session/new
+PASS L02 model presets [test/first, test/second]
+PASS L03 UTF-8 reply 你好，电台 🌊
+PASS L04 two turns in same session
+PASS L05 session/set_config_option test/second + provider check
+PASS L06 invalid model rejected, previous model usable
+PASS L07 read tool returned temporary file
+PASS L08a rejected prompt stopReason=cancelled
+PASS L08 edit diff + reject_once left file unchanged
+PASS L09 allow_once changed only fixture
+PASS L10 completed diff matches before and after
+PASS L15 new file diff cancelled, no file created
+PASS L16 local draft persisted, rejected original 5000 not replayed
+PASS L11 cancel during stream
+PASS L12 prompt after cancellation
+PASS L17 local draft stable after further turns
+PASS L13 ACP process closed
+PASS L14 fresh process + new session
+PASS S01 connected and models visible
+PASS S02 UTF-8 rendered in panel
+PASS S03 combo box changed provider model
+PASS S04 tool title and result rendered
+PASS S05 review callback refused original
+PASS S06 allow once and open completed change
+PASS S07 stop restored input
+PASS S08 disconnect restored controls
+PASS L01 OpenCode 2.7.0 initialize + session/new
+PASS L02 model presets [test/first, test/second]
+PASS L03 UTF-8 reply 你好，电台 🌊
+PASS L04 two turns in same session
+PASS L05 session/set_config_option test/second + provider check
+PASS L06 invalid model rejected, previous model usable
+PASS L07 read tool returned temporary file
+PASS L08a rejected prompt stopReason=cancelled
+PASS L08 edit diff + reject_once left file unchanged
+PASS L09 allow_once changed only fixture
+PASS L10 completed diff matches before and after
+PASS L15 new file diff cancelled, no file created
+PASS L16 local draft persisted, rejected original 5000 not replayed
+PASS L11 cancel during stream
+PASS L12 prompt after cancellation
+PASS L17 local draft stable after further turns
+PASS L13 ACP process closed
+PASS L14 fresh process + new session
+PASS S01 connected and models visible
+PASS S02 UTF-8 rendered in panel
+PASS S03 combo box changed provider model
+PASS S04 tool title and result rendered
+PASS S05 review callback refused original
+PASS S06 allow once and open completed change
+PASS S07 stop restored input
+PASS S08 disconnect restored controls
+build/evidence/jdk17/build.log 37 checks verified
+build/evidence/jdk17/platform.log 3 checks verified
+build/evidence/jdk17/2.4.2-core.log 18 checks verified
+build/evidence/jdk17/2.4.2-panel.log 8 checks verified
+build/evidence/jdk17/2.7.0-core.log 18 checks verified
+build/evidence/jdk17/2.7.0-panel.log 8 checks verified
+Verified build/jdk17/distributions/AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.5.zip

@@ -1,5 +1,37 @@
 # AgentPort · OpenCode 2 ACP 测试报告
 
+## 0.4.1-legacy.5 · Windows 原生 OpenCode 2 联测
+
+2026-12-31 · [提交 0a2c8eb](https://github.com/liusj2000/jetbrains-acp/commit/0a2c8eb7e5ada786ebe5226a25c3fc5b62012749) · [工作流 52993723459](https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459) · [发布任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459/job/164084596626) · [预发布版](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.1-legacy.5)
+
+**Windows 四组共 104 次联测全部通过**。每组 18 项核心协议检查和 8 项面板操作，与后文 L01–L17（含 L08a）、S01–S08 使用相同的判据。Windows 在各自 JDK 上另跑了 37 项基础回归。两份候选 ZIP 由 Linux 构建，通过首轮测试后直接交给 Windows 使用，发布时沿用同一份 ZIP。
+
+| 平台与目标 | 基础 | IDEA 平台 | 真实 CLI 2.4.2 | 真实 CLI 2.7.0 | 证据 |
+| --- | --- | --- | --- | --- | --- |
+| Windows Server 2025 / IDEA 2021.3 / JDK 11 | 37/37 | 未运行 | 26/26 | 26/26 | [摘要](test-logs/legacy5-windows-jdk11.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459/job/164083484076) |
+| Windows Server 2025 / IDEA 2023.3 / JDK 17 | 37/37 | 未运行 | 26/26 | 26/26 | [摘要](test-logs/legacy5-windows-jdk17.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459/job/164083484095) |
+| Ubuntu 24.04 / IDEA 2021.3 / JDK 11 | 37/37 | 3/3 | 26/26 | 26/26 | [摘要](test-logs/legacy5-linux-jdk11.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459/job/164082485768) |
+| Ubuntu 24.04 / IDEA 2023.3 / JDK 17 | 37/37 | 3/3 | 26/26 | 26/26 | [摘要](test-logs/legacy5-linux-jdk17.txt) · [任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/52993723459/job/164082486163) |
+
+Linux JDK 11 另外通过 13 项发布保护测试。Windows 使用 [ci-windows.py](../scripts/ci-windows.py) 下载并校验官方 Windows x64 ZIP，启动其中的 opencode.exe。模型服务在本机按用例返回预设 SSE 消息。真实执行了会话、模型切换、工具调用、权限拒绝与允许、临时文件读写、取消和重连。窗口用 Swing 事件线程驱动，审查决定由测试回调提供。对于本地草稿用例，写入 2000 后拒绝 OpenCode 提议的 5000，后续对话后仍为 2000。
+
+**实测虚拟机**　两台均为 Microsoft Windows Server 2025 Datacenter x64，10.0.26100.34034，镜像 windows-2025-vs2026 20261213.340.1。每台分配 4 个逻辑处理器，CPU 型号字符串为 AMD EPYC 9V74 80-Core Processor，内存 15.99 GiB。以下是编译前的逻辑卷快照，不能作为后续运行容量保证。
+
+| 运行器 | C 盘总量 / 可用 GiB | D 盘总量 / 可用 GiB | 工作目录 |
+| --- | --- | --- | --- |
+| JDK 11 | 149.89 / 24.71 | 219.98 / 219.85 | D 盘 |
+| JDK 17 | 149.89 / 24.76 | 219.98 / 219.85 | D 盘 |
+
+**实测边界**　本次未覆盖 Win7 SP1、VxKex NEXT、全图形化 IDEA 窗口交互、实际模型推理或远程供应商鉴权。无需将 Win7 验收作为 Windows Server 联测的前提。第 7 节的 Win7 专项仍保留待测。
+
+**发布核验**　两个安装包的发布摘要与 Windows 实际加载的候选 ZIP、本地独立构建 ZIP 三者一致。校验清单也已核对。
+
+| 资产 | SHA-256 |
+| --- | --- |
+| [AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.5.zip](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.1-legacy.5/AgentPort-IDEA-2021.3-jdk11-0.4.1-legacy.5.zip) | `155a8db02a8d5a434a51451377a21e4b26230b5fe1332f921af0cf6fda72ccfb` |
+| [AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.5.zip](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.1-legacy.5/AgentPort-IDEA-2023.3-jdk17-0.4.1-legacy.5.zip) | `8a1509e91eac4e3e414aa6a35cfb90f6d3b6b882b18b6dc974810fa80f319219` |
+| [SHA256SUMS.txt](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.1-legacy.5/SHA256SUMS.txt) | `ec37fcd9500e599b7df539cc2169c8faaaf8d1b4c7c7dd0f8ac55c9638c7b4c3` |
+
 ## 0.4.1-legacy.4 自动构建与发布验证
 
 ### GitHub Actions 发布实测
