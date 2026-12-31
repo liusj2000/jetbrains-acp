@@ -72,6 +72,8 @@ gradlew.bat probeOpenCode -PtargetJava=17 "-Popencode=D:\Tools\OpenCode\opencode
 
 [工作流](.github/workflows/build.yml) 在 2021 分支收到推送及指向该分支的 PR 时运行。第一次使用 Fork 时，请在 [Actions](https://github.com/liusj2000/jetbrains-acp/actions) 核对是否已启用。启用后需推送新提交才能触发。无需在仓库保存个人访问令牌。
 
+仓库的 Workflow permissions 可保持默认只读。只有发布任务单独声明 `contents: write`。此流程不创建或审批 PR，无需为它开启该选项。外部贡献者的 PR 审批策略可以保留。若推送后未见任何任务，先以仓库所有者身份在 Actions 选项卡确认已启用此 Fork 的工作流，再检查 Actions → General 中是否允许使用官方 actions/* 组件。
+
 - Windows 托管运行器分别使用 Temurin 11 和 17 编译并执行协议与 CMD 启动测试。Windows 托管运行器不代表 Windows 7。
 - Linux 分别用对应 SDK 和 JDK 构建，校验下载的 SDK 和两版 CLI。使用 ZIP 内的 JAR 测试 OpenCode 2.4.2、2.7.0，单独验证 IDEA 平台。每个 JDK 必须完整通过 37 项基础、3 项平台和两组各 26 项联测。[校验程序](scripts/verify-ci.py) 遇到缺项、跳过、版本错配或字节码不符会报错。
 - 四个任务都成功后，只有本仓库 2021 分支的当前提交可发布。PR 仅测试。发布任务只取同一次运行中经过联测的两份 ZIP，生成 SHA256SUMS.txt，创建指向该提交的 GitHub Pre-release。已有版本标签会跳过，不覆盖旧包。只有发布任务拥有 contents: write。
