@@ -9,28 +9,28 @@ import java.util.function.BooleanSupplier;
 
 /** Exercise the real Swing event handlers. Only the modal decision is scripted. */
 public final class PanelAcp {
-    private static <T> T edt(Callable<T> task) throws Exception {
+    static <T> T edt(Callable<T> task) throws Exception {
         FutureTask<T> call = new FutureTask<>(task);
         SwingUtilities.invokeAndWait(call);
         return call.get();
     }
-    private static void waitFor(String what, BooleanSupplier predicate) throws Exception {
+    static void waitFor(String what, BooleanSupplier predicate) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(50);
         while (!edt(predicate::getAsBoolean)) {
             if (System.nanoTime() > deadline) throw new AssertionError(what);
             Thread.sleep(50);
         }
     }
-    private static <T> T field(AgentPortPanel panel, String name, Class<T> type) throws Exception {
+    static <T> T field(AgentPortPanel panel, String name, Class<T> type) throws Exception {
         java.lang.reflect.Field f = AgentPortPanel.class.getDeclaredField(name);
         f.setAccessible(true);
         return type.cast(f.get(panel));
     }
-    private static void click(JButton b) { if (!b.isEnabled()) throw new AssertionError(b.getText()); b.doClick(0); }
-    private static void send(JTextArea prompt, JButton send, String text) throws Exception {
+    static void click(JButton b) { if (!b.isEnabled()) throw new AssertionError(b.getText()); b.doClick(0); }
+    static void send(JTextArea prompt, JButton send, String text) throws Exception {
         edt(() -> { prompt.setText(text); click(send); return null; });
     }
-    private static void check(String id, boolean pass, String label) {
+    static void check(String id, boolean pass, String label) {
         if (!pass) throw new AssertionError(id + " " + label);
         System.out.println("PASS " + id + " " + label);
     }

@@ -1,7 +1,9 @@
 """Real OpenCode ACP smoke tests using a loopback-only deterministic SSE model.
-Usage: python scripts/test_opencode.py JAVA_EXE OPENCODE_EXE CLASSPATH [core|panel]
+Usage: python scripts/test_opencode.py JAVA_EXE OPENCODE_EXE CLASSPATH [core|panel|features]
 """
+import base64
 import json
+import struct
 import os
 from pathlib import Path
 import re
@@ -28,6 +30,22 @@ class Model(BaseHTTPRequestHandler):
         tool = None
         if case == "HELLO":
             text = "你好，电台 🌊"
+        elif case == "FILES":
+            current = json.dumps(messages[-1], ensure_ascii=False)
+            png = re.findall(r"data:image/png;base64,([A-Za-z0-9+/=]+)", current)
+            pdf = base64.b64encode(b"%PDF-1.4\n%fixture\n%%EOF").decode()
+            def size(data):
+                decoded = base64.b64decode(data, validate=True)
+                return decoded.startswith(b"\x89PNG\r\n\x1a\n") and struct.unpack(">II", decoded[16:24])
+            good = (sorted(size(p) for p in png) == [(7, 5), (11, 9)]
+                    and "data:application/pdf;base64," + pdf in current
+                    and "RADIO_数据_782" in current and "attachment:///" in current and "project/" not in current)
+            text = "FILES_OK" if good else "INVALID_FILES"
+        elif case == "EFFORT":
+            text = "EFFORT_OK" if request.get("reasoning_effort") == "high" and request["model"] == "second" else "WRONG_EFFORT"
+        elif case == "CLEAN":
+            current = json.dumps(messages[-1], ensure_ascii=False)
+            text = "CLEAN_OK" if "data:" not in current and "RADIO_数据_782" not in current else "REPEATED"
         elif case == "MEMORY":
             text = "HISTORY_OK" if "你好，电台" in prompt else "NO_HISTORY"
         elif case == "MODEL":
@@ -78,7 +96,7 @@ class Model(BaseHTTPRequestHandler):
 
 
 def main(java, opencode, classpath, mode="core", log=None):
-    test = {"core": "LiveAcp", "panel": "PanelAcp"}[mode]
+    test = {"core": "LiveAcp", "panel": "PanelAcp", "features": "FeatureAcp"}[mode]
     java, opencode = str(Path(java).resolve()), str(Path(opencode).resolve())
     cp = os.pathsep.join(os.path.abspath(part) for part in classpath.split(os.pathsep))
     with tempfile.TemporaryDirectory(prefix="agentport-") as directory, ThreadingHTTPServer(("127.0.0.1", 0), Model) as http:
@@ -89,9 +107,10 @@ def main(java, opencode, classpath, mode="core", log=None):
         config.mkdir()
         (cwd / ".agentport-fixture").touch()
         http.sample = cwd / "Radio.txt"
-        models = {name: {"name": name, "capabilities": {"tools": True, "input": ["text"], "output": ["text"]},
+        models = {name: {"name": name, "capabilities": {"tools": True, "input": ["text", "image", "pdf"], "output": ["text"]},
                          "cost": {"input": 0, "output": 0}, "limit": {"context": 100000, "output": 10000}}
                   for name in ("first", "second")}
+        models["second"]["variants"] = [{"id": k, "body": {"reasoning_effort": k}} for k in ("low", "high")]
         provider = {"name": "Test", "package": "aisdk:@ai-sdk/openai-compatible", "models": models,
                     "settings": {"apiKey": "test-key", "baseURL": "http://127.0.0.1:%d/v1" % http.server_port}}
         policy = [{"action": "*", "resource": "*", "effect": "deny"},
@@ -102,6 +121,9 @@ def main(java, opencode, classpath, mode="core", log=None):
         (root / "models.json").write_text("{}", encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if k.upper() in
                ("SYSTEMROOT", "COMSPEC", "WINDIR", "PATH", "PATHEXT", "LANG", "TEMP", "TMP")}
+        desktop = mode == "features" and os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+        if desktop:
+            env.update({k: os.environ[k] for k in ("DISPLAY", "XAUTHORITY") if k in os.environ})
         env.update(HOME=directory, USERPROFILE=directory, OPENCODE_TEST_HOME=directory,
                    OPENCODE_CONFIG_DIR=str(config), OPENCODE_DB=str(root / "opencode.db"),
                    OPENCODE_DISABLE_AUTOUPDATE="true", OPENCODE_DISABLE_FILEWATCHER="true",
@@ -115,7 +137,7 @@ def main(java, opencode, classpath, mode="core", log=None):
                 env[name] = str(location)
         threading.Thread(target=http.serve_forever, daemon=True).start()
         try:
-            command = [str(java), "-Dfile.encoding=UTF-8", "-Djava.awt.headless=true",
+            command = [str(java), "-Dfile.encoding=UTF-8", "-Djava.awt.headless=" + str(not desktop).lower(),
                             "-Djava.util.prefs.PreferencesFactory=com.agentport.jetbrains.TestPreferences",
                             "-Djava.util.prefs.userRoot=" + str(root / "prefs"), "-cp", cp,
                             "com.agentport.jetbrains." + test, str(opencode)]

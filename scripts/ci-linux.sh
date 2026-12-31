@@ -41,5 +41,6 @@ for ver in 2.4.2 2.7.0; do
   for suite in core panel; do
     python3 scripts/test_opencode.py "$JAVA_HOME/bin/java" "$cache/$ver/opencode" "$cp" "$suite" | tee "$logs/$ver-$suite.log"
   done
+  xvfb-run -a python3 scripts/test_opencode.py "$JAVA_HOME/bin/java" "$cache/$ver/opencode" "$cp" features | tee "$logs/$ver-features.log"
 done
 python3 scripts/verify-ci.py "$v"

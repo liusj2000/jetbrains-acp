@@ -66,7 +66,7 @@ def run(java):
         cp = os.pathsep.join(map(str, (jar, out / "classes/java/test", sdk / "*")))
         for cli in WINDOWS_X64:
             exe = download(cli, root)
-            for mode in ("core", "panel"):
+            for mode in ("core", "panel", "features"):
                 print(f"Windows JDK {java} OpenCode {cli} {mode}", flush=True)
                 try:
                     exercise(jvm, exe, cp, mode, logs / f"{cli}-{mode}.log")

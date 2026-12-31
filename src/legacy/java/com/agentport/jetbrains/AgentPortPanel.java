@@ -1,6 +1,9 @@
 package com.agentport.jetbrains;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonElement;
+import java.util.Map;
+import java.util.LinkedHashMap;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -39,7 +42,34 @@ final class AgentPortPanel extends JPanel {
     private final JCheckBox context = new JCheckBox("附上当前文件路径", true);
     private final JComboBox<String> models = new JComboBox<>();
     private List<String> modelIds = List.of();
-    private int selectedModel = -1;
+
+    private final AttachmentBar attachments = new AttachmentBar(prompt, this::append);
+    private final JPanel controls = new JPanel(new GridLayout(0, 1, 0, 3));
+    private final JComboBox<String> sessions = new JComboBox<>(), efforts = new JComboBox<>(), modes = new JComboBox<>();
+    private final JButton create = new JButton("新建"), more = new JButton("更多"), extras = new JButton("插入");
+    private final Map<String, String> titles = new LinkedHashMap<>();
+    private final Map<String, String> commands = new LinkedHashMap<>();
+    private final Map<JComboBox<String>, AcpClient.Models> settings = new LinkedHashMap<>();
+    private List<String> sessionIds = List.of();
+    private String cursor = "", replayRole = "";
+    private StringBuilder replay;
+    private int listing;
+    private Supplier<String> selection = () -> "", editors = () -> "";
+    private Runnable parallel;
+
+    void editorActions(Supplier<String> selection, Supplier<String> editors, Runnable parallel) {
+        this.selection = selection;
+        this.editors = editors;
+        this.parallel = parallel;
+    }
+
+    private static JPanel labelled(String title, JComponent component) {
+        JPanel row = new JPanel(new BorderLayout(3, 0));
+        row.add(new JLabel(title), BorderLayout.WEST);
+        row.add(component);
+        return row;
+    }
+
     private boolean populating;
     private int generation;
     private AcpClient client;
@@ -63,8 +93,32 @@ final class AgentPortPanel extends JPanel {
         status.add(state, BorderLayout.CENTER);
         status.add(connect, BorderLayout.EAST);
         top.add(status, BorderLayout.CENTER);
-        models.setVisible(false);
-        top.add(models, BorderLayout.SOUTH);
+
+        JPanel sessionRow = labelled("会话", sessions);
+        JPanel buttons = new JPanel(new GridLayout(1, 2, 2, 0));
+        buttons.add(create);
+        buttons.add(more);
+        sessionRow.add(buttons, BorderLayout.EAST);
+        controls.add(sessionRow);
+        controls.add(labelled("模型", models));
+        JPanel options = new JPanel(new GridLayout(1, 2, 4, 0));
+        options.add(labelled("模式", modes));
+        options.add(labelled("思考深度", efforts));
+        controls.add(options);
+        top.add(controls, BorderLayout.SOUTH);
+        sessions.setPrototypeDisplayValue("当前项目的会话");
+        sessions.addActionListener(e -> {
+            int index = sessions.getSelectedIndex();
+            if (!populating && index >= 0 && index < sessionIds.size()) changeSession(sessionIds.get(index));
+        });
+        create.addActionListener(e -> changeSession(""));
+        more.addActionListener(e -> sessionMenu());
+        extras.addActionListener(e -> insertMenu());
+        for (JComboBox<String> box : List.of(models, efforts, modes)) {
+            box.setPrototypeDisplayValue("OpenCode");
+            box.addActionListener(e -> selectOption(box));
+        }
+
         add(top, BorderLayout.NORTH);
         add(new JScrollPane(history), BorderLayout.CENTER);
 
@@ -82,10 +136,17 @@ final class AgentPortPanel extends JPanel {
             catch (RuntimeException | LinkageError error) { append("无法打开差异窗口  " + error + "\n"); }
         });
         bottom.add(tools, BorderLayout.NORTH);
-        bottom.add(new JScrollPane(prompt), BorderLayout.CENTER);
+        JPanel composer = new JPanel(new BorderLayout());
+        composer.add(attachments, BorderLayout.NORTH);
+        composer.add(new JScrollPane(prompt));
+        bottom.add(composer, BorderLayout.CENTER);
         JPanel actions = new JPanel(new BorderLayout());
         JButton clear = new JButton("清屏");
-        actions.add(clear, BorderLayout.WEST);
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0));
+        left.add(attachments.add);
+        left.add(extras);
+        left.add(clear);
+        actions.add(left, BorderLayout.WEST);
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 3, 0));
         right.add(stop);
         right.add(send);
@@ -114,8 +175,7 @@ final class AgentPortPanel extends JPanel {
             state.setText("取消中…");
             client.cancel();
         });
-        models.addActionListener(e -> selectModel());
-        prompt.setToolTipText("Ctrl+Enter 发送，Enter 换行");
+        prompt.setToolTipText("Ctrl+V 粘贴图片或文件，Ctrl+Enter 发送，Enter 换行");
         prompt.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK), "submit");
         prompt.getActionMap().put("submit", new AbstractAction() {
             @Override public void actionPerformed(ActionEvent e) { send(); }
@@ -143,7 +203,14 @@ final class AgentPortPanel extends JPanel {
         browse.setEnabled(true);
         connect.setText("连接");
         state.setText("未连接");
-        models.setVisible(false);
+        controls.setVisible(false);
+        extras.setEnabled(true);
+        attachments.lock(false);
+        prompt.setEditable(true);
+        replay = null;
+        commands.clear();
+        titles.clear();
+        cursor = "";
         send.setEnabled(false);
         stop.setEnabled(false);
         refreshReview();
@@ -152,7 +219,11 @@ final class AgentPortPanel extends JPanel {
     private void ready() {
         state.setText("已连接");
         send.setEnabled(true);
-        models.setEnabled(true);
+        controls.setVisible(true);
+        sessions.setEnabled(client.supports("loadSession"));
+        create.setEnabled(true);
+        extras.setEnabled(true);
+        settings.forEach((box, choices) -> box.setEnabled(!choices.names.isEmpty()));
         stop.setEnabled(false);
         refreshReview();
     }
@@ -167,6 +238,13 @@ final class AgentPortPanel extends JPanel {
         if (client != null) client.close();
         client = null;
         idle();
+    }
+
+    String executablePath() { return executable.getText(); }
+
+    void openParallel(String path) {
+        executable.setText(path);
+        connect();
     }
 
     private void connect() {
@@ -234,9 +312,11 @@ final class AgentPortPanel extends JPanel {
                     client = connection;
                     append("\n启动  " + String.join(" ", builder.command()) + "\n项目  " + root + "\n");
                     connection.start(root).thenAccept(result -> later(id, () -> {
-                        ready();
-                        append("ACP v1  ·  " + connection.agentInfo() + "  ·  会话已建立\n");
+                        completed.clear();
                         showModels(result);
+                        ready();
+                        refreshSessions("");
+                        append("ACP 协议 1  ·  " + connection.agentInfo() + "  ·  会话已建立\n");
                         prefs.put("opencode2", path);
                         prompt.requestFocusInWindow();
                     }));
@@ -245,36 +325,208 @@ final class AgentPortPanel extends JPanel {
         });
     }
 
+
+    private void busy(String text) {
+        state.setText(text);
+        send.setEnabled(false);
+        sessions.setEnabled(false);
+        create.setEnabled(false);
+        for (JComboBox<String> box : settings.keySet()) box.setEnabled(false);
+        review.setEnabled(false);
+    }
+
     private void showModels(JsonObject result) {
-        AcpClient.Models choices = client.models(result);
-        if (choices.names.isEmpty()) return;
+        if (!result.has("configOptions") && !result.has("models")) return;
         populating = true;
         try {
-            modelIds = List.copyOf(choices.names.keySet());
-            selectedModel = modelIds.indexOf(choices.current);
-            models.setModel(new DefaultComboBoxModel<>(choices.names.values().toArray(new String[0])));
-            models.setSelectedIndex(selectedModel);
-            models.setVisible(true);
+            settings.put(models, client.models(result));
+            settings.put(efforts, AcpClient.choices(result, "thought_level"));
+            settings.put(modes, AcpClient.choices(result, "mode"));
+            modelIds = List.copyOf(settings.get(models).names.keySet());
+            settings.forEach((box, choices) -> {
+                List<String> keys = List.copyOf(choices.names.keySet());
+                String[] labels = choices.names.values().stream().map(n -> " " + n).toArray(String[]::new);
+                if (keys.isEmpty()) labels = new String[]{"不可用"};
+                box.setModel(new DefaultComboBoxModel<>(labels));
+                box.setSelectedIndex(keys.isEmpty() ? 0 : keys.indexOf(choices.current));
+                box.setToolTipText(keys.isEmpty() ? "当前配置未提供此选项" : choices.current);
+                box.setEnabled(send.isEnabled() && !keys.isEmpty());
+            });
         } finally { populating = false; }
     }
 
-    private void selectModel() {
-        int index = models.getSelectedIndex();
-        if (populating || client == null || !send.isEnabled() || index < 0 || index == selectedModel) return;
+    private void selectOption(JComboBox<String> box) {
+        int index = box.getSelectedIndex();
+        if (populating || client == null || !send.isEnabled() || index < 0) return;
+        AcpClient.Models option = settings.get(box);
+        if (option == null || option.names.isEmpty()) return;
+        List<String> keys = List.copyOf(option.names.keySet());
+        String value = keys.get(index);
+        if (option.current.equals(value)) return;
         int id = generation;
-        send.setEnabled(false);
-        models.setEnabled(false);
-        state.setText("切换模型…");
-        client.setModel(modelIds.get(index)).whenComplete((result, error) -> later(id, () -> {
+        busy("切换中…");
+        (box == models ? client.setModel(value) : client.configure(option.configId, value))
+                .whenComplete((result, error) -> later(id, () -> {
+                    if (error == null) showModels(result);
+                    else {
+                        append("\n切换失败  " + AcpClient.message(error) + "\n");
+                        box.setSelectedIndex(keys.indexOf(option.current));
+                    }
+                    ready();
+                }));
+    }
+
+    private static String aliasKey(String id) {
+        return "session-" + java.util.UUID.nameUUIDFromBytes(id.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    private String title(String id) {
+        String name = prefs.get(aliasKey(id), titles.getOrDefault(id, "新会话"));
+        return " " + (name.isBlank() ? "未命名" : name.replaceAll("\\s+", " ")) + " · "
+                + id.substring(Math.max(0, id.length() - 6));
+    }
+
+    private void displaySessions() {
+        populating = true;
+        try {
+            titles.putIfAbsent(client.sessionId(), "新会话");
+            sessionIds = List.copyOf(titles.keySet());
+            sessions.setModel(new DefaultComboBoxModel<>(sessionIds.stream().map(this::title).toArray(String[]::new)));
+            sessions.setSelectedIndex(sessionIds.indexOf(client.sessionId()));
+            sessions.setToolTipText(title(client.sessionId()));
+        } finally { populating = false; }
+    }
+
+    private void refreshSessions(String page) {
+        displaySessions();
+        if (!client.supports("list")) return;
+        int id = generation, token = ++listing;
+        client.listSessions(page).whenComplete((r, error) -> later(id, () -> {
+            if (token != listing) return;
+            if (error != null) { append("\n刷新失败  " + AcpClient.message(error) + "\n"); return; }
+            if (page.isEmpty()) titles.clear();
+            for (JsonElement item : r.getAsJsonArray("sessions")) {
+                JsonObject entry = item.getAsJsonObject();
+                String key = str(entry, "sessionId");
+                if (!key.isBlank() && client.sameProject(entry)) titles.put(key, str(entry, "title"));
+            }
+            cursor = str(r, "nextCursor");
+            displaySessions();
+        }));
+    }
+
+    void changeSession(String target) {
+        if (client == null || !send.isEnabled() || client.sessionId().equals(target)) return;
+        if (attachments.loading() || !attachments.items.isEmpty() || !prompt.getText().isEmpty()) {
+            append("\n请先发送或清空当前草稿和附件，再切换会话。\n");
+            displaySessions();
+            return;
+        }
+        int id = generation;
+        ++listing;
+        busy("打开会话…");
+        extras.setEnabled(false);
+        prompt.setEditable(false);
+        attachments.lock(true);
+        replay = new StringBuilder();
+        replayRole = "";
+        Map<String, String> oldCommands = new LinkedHashMap<>(commands);
+        commands.clear();
+        CompletableFuture<JsonObject> operation = target.isEmpty() ? client.newSession()
+                : target.equals("#fork") ? client.forkSession() : client.loadSession(target);
+        operation.whenComplete((result, error) -> later(id, () -> {
             if (error == null) {
-                selectedModel = index;
+                completed.clear();
+                history.setText(replay.toString());
+                append("\n会话已建立  " + client.sessionId() + "\n");
                 showModels(result);
             } else {
-                append("\n模型切换失败  " + AcpClient.message(error) + "\n");
-                models.setSelectedIndex(selectedModel);
+                commands.clear();
+                commands.putAll(oldCommands);
+                append("\n打开失败  " + AcpClient.message(error) + "\n");
             }
+            replay = null;
+            prompt.setEditable(true);
+            attachments.lock(false);
             ready();
+            refreshSessions("");
         }));
+    }
+
+    private static void item(JPopupMenu menu, String label, boolean enabled, Runnable action) {
+        JMenuItem item = menu.add(label);
+        item.setEnabled(enabled);
+        item.addActionListener(e -> action.run());
+    }
+
+    private void sessionMenu() {
+        JPopupMenu menu = new JPopupMenu();
+        boolean free = send.isEnabled();
+        item(menu, "并行新标签", parallel != null, parallel);
+        item(menu, "刷新历史", free && client.supports("list"), () -> refreshSessions(""));
+        item(menu, "加载更早的记录", free && !cursor.isEmpty(), () -> refreshSessions(cursor));
+        item(menu, "从当前会话分叉", free && client.supports("fork") && client.supports("loadSession"),
+                () -> changeSession("#fork"));
+        item(menu, "重命名（本机）", free, () -> {
+            String id = client.sessionId();
+            String name = JOptionPane.showInputDialog(this, "本机别名，留空恢复原标题", prefs.get(aliasKey(id), ""));
+            if (name == null || client == null || !id.equals(client.sessionId())) return;
+            if (name.isBlank()) prefs.remove(aliasKey(id));
+            else prefs.put(aliasKey(id), name.substring(0, Math.min(120, name.length())));
+            displaySessions();
+        });
+        item(menu, "删除其他会话…", free && client.supports("delete") && titles.size() > 1, this::deleteOther);
+        item(menu, "连接能力", true, () -> JOptionPane.showMessageDialog(this, capabilities()));
+        menu.show(more, 0, more.getHeight());
+    }
+
+    private String capabilities() {
+        StringBuilder report = new StringBuilder(client.agentInfo()).append("\n本连接 · 已声明 / 已完成请求\n");
+        for (String option : List.of("list", "loadSession", "fork", "delete", "image", "embeddedContext"))
+            report.append(option).append("    ").append(client.supports(option) ? "是" : "否")
+                    .append(" / ").append(client.used(option) ? "是" : "否").append("\n");
+        return report + "附件请求完成不保证所选模型能解读图片或 PDF。";
+    }
+
+    private void deleteOther() {
+        int id = generation;
+        Map<String, String> choices = new LinkedHashMap<>();
+        for (String key : sessionIds)
+            if (!key.equals(client.sessionId())) choices.put(title(key) + "  " + key, key);
+        Object label = JOptionPane.showInputDialog(this, "选择要永久删除的历史会话（不会删除项目文件）",
+                "删除会话", JOptionPane.WARNING_MESSAGE, null, choices.keySet().toArray(), null);
+        if (label == null || JOptionPane.showConfirmDialog(this, "永久删除以下 OpenCode 会话？\n" + label,
+                "无法撤销", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION
+                || generation != id) return;
+        String key = choices.get(label);
+        busy("删除中…");
+        client.deleteSession(key).whenComplete((r, error) -> later(id, () -> {
+            if (error != null) append("\n删除失败  " + AcpClient.message(error) + "\n");
+            else prefs.remove(aliasKey(key));
+            ready();
+            refreshSessions("");
+        }));
+    }
+
+    private void insertMenu() {
+        JPopupMenu menu = new JPopupMenu();
+        item(menu, "编辑器选区", true, () -> insert(selection.get()));
+        item(menu, "已打开的文件路径", true, () -> insert(editors.get()));
+        item(menu, "@ 引用项目文件路径", cwd != null, () -> {
+            JFileChooser chooser = new JFileChooser(cwd);
+            if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION)
+                insert("@\"" + chooser.getSelectedFile().getAbsolutePath() + "\" ");
+        });
+        menu.addSeparator();
+        commands.forEach((key, help) -> item(menu, "/" + key + "  " + help, true,
+                () -> prompt.setText("/" + key + " " + prompt.getText().replaceFirst("^/", ""))));
+        menu.show(extras, 0, extras.getHeight());
+    }
+
+    private void insert(String text) {
+        if (text.isBlank()) { append("\n没有可插入的内容。\n"); return; }
+        prompt.replaceSelection(text);
+        prompt.requestFocusInWindow();
     }
 
     private void refreshReview() {
@@ -283,7 +535,35 @@ final class AgentPortPanel extends JPanel {
     }
 
     private void render(JsonObject update) {
-        switch (str(update, "sessionUpdate")) {
+
+        String type = str(update, "sessionUpdate");
+        if (type.equals("available_commands_update")) {
+            commands.clear();
+            for (JsonElement entry : update.getAsJsonArray("availableCommands")) {
+                JsonObject cmd = entry.getAsJsonObject();
+                commands.put(str(cmd, "name"), str(cmd, "description"));
+            }
+            return;
+        }
+        if (replay != null) {
+            if (type.equals("user_message_chunk") || type.equals("agent_message_chunk")) {
+                String role = type.startsWith("user") ? "我" : "OpenCode";
+                if (!replayRole.equals(role)) replay.append("\n\n").append(role).append("  ");
+                replayRole = role;
+                JsonObject content = AcpClient.child(update, "content");
+                replay.append("text".equals(str(content, "type")) ? str(content, "text")
+                        : "[" + str(content, "type") + " 附件]");
+            } else if (type.equals("tool_call")) replay.append("\n[历史工具] ").append(str(update, "title")).append("\n");
+            return;
+        }
+        switch (type) {
+            case "plan":
+                append("\n[任务计划]\n");
+                for (JsonElement element : update.getAsJsonArray("entries")) {
+                    JsonObject entry = element.getAsJsonObject();
+                    append("  " + str(entry, "status") + "  " + str(entry, "content") + "\n");
+                }
+                break;
             case "agent_message_chunk":
                 state.setText("回复中…");
                 if (update.has("content") && update.get("content").isJsonObject())
@@ -310,24 +590,51 @@ final class AgentPortPanel extends JPanel {
         }
     }
 
+
     private void send() {
-        String text = prompt.getText().trim();
-        if (client == null || !send.isEnabled() || text.isEmpty()) return;
-        String file = context.isSelected() ? currentFile.get() : "";
+        String draft = prompt.getText();
+        String text = draft.trim();
+        if (client == null || !send.isEnabled()) return;
+        if (attachments.loading()) { append("\n正在读取附件，请稍后发送。\n"); return; }
+        List<Attachment> files = attachments.snapshot();
+        if (text.isEmpty() && files.isEmpty()) return;
+        for (Attachment item : files) {
+            if (!client.supports(item.image ? "image" : "embeddedContext")) {
+                append("\nOpenCode 未声明此类附件支持，未发送  " + item.name + "\n");
+                return;
+            }
+        }
+        if (text.isEmpty()) text = "请查看附件。";
+        String file = context.isSelected() && !text.startsWith("/") ? currentFile.get() : "";
         int id = generation;
-        send.setEnabled(false);
-        models.setEnabled(false);
+        busy("等待回复…");
         stop.setEnabled(true);
-        refreshReview();
-        state.setText("等待回复…");
+        if (!files.isEmpty()) {
+            attachments.lock(true);
+            extras.setEnabled(false);
+            prompt.setEditable(false);
+        }
         prompt.setText("");
-        append("\n我  " + text + "\n\nOpenCode  ");
-        client.prompt(file.isEmpty() ? text : "Current file: " + file + "\n\n" + text)
+        append("\n我  " + text + "\n");
+        for (Attachment item : files) append("[附件] " + item + "\n");
+        append("\nOpenCode  ");
+        client.prompt(file.isEmpty() ? text : "Current file: " + file + "\n\n" + text, files)
                 .whenComplete((result, error) -> later(id, () -> {
-                    if (error != null) append("\n请求失败  " + AcpClient.message(error));
-                    else if ("cancelled".equals(str(result, "stopReason"))) append("\n[已取消]");
+                    if (error != null) {
+                        append("\n请求失败  " + AcpClient.message(error));
+                        if (prompt.getText().isEmpty()) prompt.setText(draft);
+                    } else {
+                        if (!files.isEmpty()) attachments.clear();
+                        if ("cancelled".equals(str(result, "stopReason"))) append("\n[已取消]");
+                        JsonObject usage = AcpClient.child(result, "usage");
+                        if (usage.has("inputTokens")) append("\n[Token] 输入 " + str(usage, "inputTokens")
+                                + " · 输出 " + str(usage, "outputTokens"));
+                    }
+                    attachments.lock(false);
+                    prompt.setEditable(true);
                     append("\n");
                     ready();
+                    refreshSessions("");
                 }));
     }
 }
