@@ -1,0 +1,32 @@
+name: Windows IDEA desktop and vision
+on:
+  push:
+    branches: ['2021']
+    paths:
+      - 'scripts/desktop/**'
+      - '.github/workflows/desktop-vision.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    if: github.repository == 'liusj2000/jetbrains-acp' && github.ref == 'refs/heads/2021'
+    runs-on: windows-2025
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test the published ZIP on a disposable Windows desktop
+        run: python -X utf8 -u scripts/desktop/run.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: idea233-desktop
+          path: build/desktop-evidence
+          if-no-files-found: warn
+          retention-days: 14
