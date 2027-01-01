@@ -28,7 +28,9 @@ class Model(BaseHTTPRequestHandler):
         last = messages[-1]["role"]
         text = "done"
         tool = None
-        if case == "HELLO":
+        if case in ("RADIO","PATCH") and hasattr(self.server, "scenario"):
+            text, tool = self.server.scenario(case, messages)
+        elif case == "HELLO":
             text = "你好，电台 🌊"
         elif case == "FILES":
             current = json.dumps(messages[-1], ensure_ascii=False)

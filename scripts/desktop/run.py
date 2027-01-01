@@ -63,8 +63,8 @@ def configure(model, providers=None):
 zen = "opencode/nemotron-3.5-super-vl-free"
 configure(zen)
 try:
-    models = sp.run([oc,"models","opencode"],cwd=project,env=env,timeout=45,capture_output=True,encoding="utf-8",errors="replace")
-    print("MODEL catalog",models.returncode,models.stdout[:1100],models.stderr[:300])
+    models = sp.run([oc,"models","--standalone"],cwd=project,env=env,timeout=45,capture_output=True,encoding="utf-8",errors="replace")
+    print("MODEL catalog",models.returncode,[m[:130] for m in models.stdout.splitlines() if "free" in m][:20],models.stderr[:300])
 except sp.TimeoutExpired:
     print("MODEL catalog timeout")
 
@@ -87,7 +87,10 @@ def compile_test(ms):
 }
 ''')
     sp.run([jdk/"javac.exe","-proc:none","Radio.java","Check.java"],cwd=work,env=env,check=True)
-    return sp.run([jdk/"java.exe","Check",str(ms)],cwd=work,env=env).returncode
+    tested = sp.run([jdk/"java.exe","Check",str(ms)],cwd=work,env=env,stderr=sp.PIPE)
+    if tested.returncode and b'AssertionError: elapsed=1000' not in tested.stderr:
+        raise RuntimeError(tested.stderr)
+    return tested.returncode
 
 if compile_test(3000) != 1:
     raise RuntimeError("expected regression not reproduced")
@@ -100,7 +103,7 @@ with zipfile.ZipFile(archive) as z:
 
 url = "https://download.jetbrains.com/idea/ideaIC-2023.3.win.zip"
 try:
-    sha = fetch(url+".sha256","idea.sha256").read_text().split()[0]
+    sha = "2cae225b26a5d1f44b1c5c5ba0fbeb3703ae57eac867389017e1fc34c169be74"
     ide_zip = fetch(url,"idea.zip",sha)
 except sp.CalledProcessError:
     ide_zip = fetch("https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/idea/ideaIC/2023.3/ideaIC-2023.3.zip",
@@ -123,7 +126,8 @@ sp.run([jdk/"javac.exe","-proc:none","-encoding","UTF-8","-cp",str(ide/"lib/*"),
 sp.run([jdk/"jar.exe","cf",driver,"-C",classes,"."], check=True)
 (config/"options"/"other.xml").write_text('<application><component name="GeneralSettings"><option name="showTipsOnStartup" value="false" /></component></application>')
 env.update(RADIO_EXE=str(oc), RADIO_PROJECT=str(project), RADIO_EVIDENCE=str(out))
-opts = ["-Didea.config.path="+config.as_posix(), "-Didea.system.path="+(root/"system").as_posix(),
+# JetBrains intellij-ui-test-robot IdeLauncher defaults, only for this disposable UI test.
+opts = ["-Djb.privacy.policy.text=<!--999.999-->", "-Didea.config.path="+config.as_posix(), "-Didea.system.path="+(root/"system").as_posix(),
         "-Didea.plugins.path="+plugins.as_posix(), "-Didea.log.path="+(root/"log").as_posix(),
         "-Didea.initially.ask.config=false", "-Dide.show.tips.on.startup.default.value=false",
         "-Didea.is.integration.test=true", "-Didea.trust.all.projects=true", "-Djb.consents.confirmation.enabled=false",
@@ -137,6 +141,54 @@ launch = next(x for x in product["launch"] if x["os"] == "Windows")
 vm = [arg.replace("%IDE_HOME%",str(ide)).replace("$IDE_HOME", str(ide)) for arg in launch["additionalJvmArguments"]]
 vm = [arg for arg in vm if not arg.startswith("-Djava.system.class.loader=")]
 cp = os.pathsep.join(str(ide/"lib"/x) for x in launch["bootClassPathJarNames"])
+
+import threading
+from test_opencode import Model, ThreadingHTTPServer
+import base64
+
+def pdf_fixture():
+    body = b"BT /F1 18 Tf 20 280 Td (Radio timer in milliseconds. Use the display.) Tj ET"
+    parts = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 580 360] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+             b"<< /Length %d >>\nstream\n" % len(body) + body + b"\nendstream",
+             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    pdf = b"%PDF-1.4\n"
+    offsets = []
+    for i,part in enumerate(parts,1):
+        offsets.append(len(pdf))
+        pdf += b"%d 0 obj\n" % i + part + b"\nendobj\n"
+    start = len(pdf)
+    pdf += b"xref\n0 6\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n"%o for o in offsets)
+    return pdf + b"trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"%start
+
+spec = pdf_fixture()
+(project/"spec.pdf").write_bytes(spec)
+(project/"故障记录.txt").write_text("TIMER_R17 故障记录：收到确认前提前超时。",encoding="utf-8")
+lab = ThreadingHTTPServer(("127.0.0.1",0),Model)
+lab.sample = project / "Radio.java"
+def scenario(case, messages):
+    current=json.dumps(messages[-1], ensure_ascii=False)
+    if case=="RADIO":
+        png = base64.b64encode((project/"trace.png").read_bytes()).decode()
+        data = base64.b64encode(spec).decode()
+        good = ("TIMER_R17" in current and "static final int TIMEOUT_MS" in current
+                and data in current and png in current and current.count("data:image/png;base64,")==1)
+        return ("FILES_OK" if good else "FILES_MISSING"), None
+    if case=="PATCH" and messages[-1]["role"]=="user" and "Reply with only the title" not in current:
+        ms=int((out/"target.txt").read_text())
+        return "", ("edit", {"path":str(lab.sample), "oldString":"TIMEOUT_MS = 1000","newString":f"TIMEOUT_MS = {ms}"})
+    return "DONE",None
+lab.scenario=scenario
+threading.Thread(target=lab.serve_forever,daemon=True).start()
+def provider(port):
+    return {"name":"Radio QA", "package":"aisdk:@ai-sdk/openai-compatible",
+        "models":{"replay":{"name":"Replay","capabilities":{"tools":True,"input":["text","image","pdf"],"output":["text"]},
+                           "cost":{"input":0,"output":0},"limit":{"context":65536,"output":2048}}},
+        "settings":{"apiKey":"local-only","baseURL":"http://127.0.0.1:%d/v1"%port}}
+providers={"lab":provider(lab.server_port)}
+configure("lab/replay",providers)
+env["RADIO_MODEL"]=zen
+
 cmd = [runtime, "-Xmx2200m", "-Djava.system.class.loader=com.intellij.util.lang.PathClassLoader",
        *vm, *opts, "-cp", cp, "com.intellij.idea.Main", project]
 print("IDE launch",runtime, launch.get("arch"))
@@ -167,3 +219,15 @@ finally:
             print("\n".join(x[:350] for x in lines if any(k in x for k in ("ERROR","WARN","Radio QA","AgentPort","Exception")))[-3900:])
             print("\n".join(lines[-8:])[-1200:])
         raise SystemExit("IDE scenario failed")
+
+ms = int((out/"target.txt").read_text())
+if not 3200 <= ms < 8900:
+    raise AssertionError("unexpected target")
+updated = (project/"Radio.java").read_text(encoding="utf-8")
+if updated != source.replace("TIMEOUT_MS = 1000",f"TIMEOUT_MS = {ms}"):
+    raise AssertionError("Unexpected changes; do not compile unverified model output")
+if compile_test(ms):
+    raise AssertionError("regression")
+(out/"before.java.txt").write_text(source)
+(out/"after.java.txt").write_text(updated)
+print("PASS pre-fix test failed, post-fix compiled independently and passed")

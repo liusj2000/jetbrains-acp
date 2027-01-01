@@ -140,7 +140,7 @@ public final class Scenario implements StartupActivity.DumbAware {
         return answer;
     }
     public void runActivity(Project p) {
-        if (!projectDir.equals(Path.of(p.getBasePath()))) return;
+        if (p.getBasePath()==null || !projectDir.equals(Path.of(p.getBasePath()))) return;
         project=p;
         Thread worker=new Thread(()->{
             String result="FAIL";
@@ -168,16 +168,218 @@ public final class Scenario implements StartupActivity.DumbAware {
         worker.setDaemon(true);
         worker.start();
     }
+
+    static <T> T find(Component root, Class<T> cls, Predicate<T> filter) {
+        if(root==null) return null;
+        if(cls.isInstance(root) && filter.test(cls.cast(root))) return cls.cast(root);
+        if(root instanceof Container) for(Component child:((Container)root).getComponents()) {
+            T hit=find(child,cls,filter);
+            if(hit!=null) return hit;
+        }
+        return null;
+    }
+    static <T> T visible(Class<T> type, Predicate<T> filter) {
+        for(Window w:Window.getWindows()) if(w.isShowing()) {
+            T hit=find(w,type,c->((Component)c).isShowing()&&filter.test(c));
+            if(hit!=null)return hit;
+        }
+        return null;
+    }
+    static AbstractButton button(String name) {
+        return visible(AbstractButton.class,x->name.equals(x.getText()));
+    }
+    static void click(AbstractButton b) {
+        if (b==null || !b.isEnabled()) throw new AssertionError("button unavailable "+b);
+        SwingUtilities.invokeLater(()->b.doClick(0));
+    }
+    void menu(String label) throws Exception {
+        edt(()->{b("more").doClick(0);return null;});
+        until(label,6,()->button(label)!=null);
+        edt(()->{click(button(label));return null;});
+    }
+    String id() {return (String)field(f("client"),"session");}
+    List<?> ids() { return (List<?>)f("sessionIds"); }
+    void switchTo(String target) throws Exception {
+        until("session present",12,()->ids().contains(target));
+        edt(()->{((JComboBox<?>)f("sessions")).setSelectedIndex(ids().indexOf(target));return null;});
+        until("history reloaded",25,()->b("send").isEnabled()&&target.equals(id()));
+    }
+    void fresh() throws Exception {
+        String old = edt(this::id);
+        edt(()->{b("create").doClick();return null;});
+        until("new session",30,()->b("send").isEnabled()&&!old.equals(id()));
+    }
+    static JOptionPane option() {return visible(JOptionPane.class, p->true);}
+    static void confirm(Object value) throws Exception {
+        until("dialog",10,()->option()!=null);
+        JOptionPane pane=edt(Scenario::option);
+        edt(()->{pane.setValue(value);return null;});
+        until("dialog closed",8,()->!pane.isShowing());
+    }
+    void addFiles() throws Exception {
+        edt(()->{click((JButton)field(f("attachments"),"add"));return null;});
+        until("chooser",20,()->visible(JFileChooser.class,c->true)!=null);
+        edt(()->{
+            JFileChooser ch=visible(JFileChooser.class,c->true);
+            ch.setCurrentDirectory(projectDir.toFile());
+            ch.setSelectedFiles(new File[]{projectDir.resolve("Radio.java").toFile(),projectDir.resolve("故障记录.txt").toFile(),
+                projectDir.resolve("spec.pdf").toFile(),projectDir.resolve("trace.png").toFile()});
+            ch.approveSelection();
+            return null;
+        });
+        until("file selection",15,()->count()==5);
+        check(edt(()->{
+            DefaultListModel<?> items=(DefaultListModel<?>)field(f("attachments"),"items");
+            int icons=0;
+            for(int n=0;n<items.size();n++)if(field(items.get(n),"preview")!=null) icons++;
+            return icons==2;
+        }),"screenshot and PNG thumbnails plus Java, Chinese text and PDF");
+        shot("04-attachments");
+        edt(()->{
+            JButton remove=find((Component)f("attachments"),JButton.class,x->"移除".equals(x.getText()));
+            remove.doClick(0);
+            return null;
+        });
+        check(edt(()->count()==4),"removed only extra screenshot");
+    }
+    void rename(String name) throws Exception {
+        menu("重命名（本机）");
+        until("rename",8,()->option()!=null);
+        edt(()->{option().setInputValue(name);option().setValue(JOptionPane.OK_OPTION);return null;});
+        until("alias",10,()->((JComboBox<?>)f("sessions")).getSelectedItem().toString().contains(name));
+        check(true,"local alias visible");
+    }
+    void historyCases() throws Exception {
+        String first=edt(this::id);
+        rename("Radio-QA");
+        shot("05-alias");
+        menu("从当前会话分叉");
+        until("fork",30,()->b("send").isEnabled()&&!first.equals(id()));
+        String fork=edt(this::id);
+        check(edt(()->history().contains("Radio.java")&&history().contains("FILES_OK")),"forked transcript");
+        fresh();
+        check(edt(()->!history().contains("FILES_OK")),"new session isolation");
+        switchTo(first);
+        check(edt(()->history().contains("FILES_OK")&&((JComboBox<?>)f("sessions")).getSelectedItem().toString().contains("Radio-QA")),"history and local alias restored");
+        until("fork listed",12,()->ids().contains(fork));
+        menu("删除其他会话…");
+        until("delete dialog",10,()->option()!=null);
+        edt(()->{
+            Object choice=java.util.Arrays.stream(option().getSelectionValues()).filter(x->x.toString().endsWith("  "+fork)).findFirst().orElseThrow();
+            option().setInputValue(choice);option().setValue(JOptionPane.OK_OPTION);return null;
+        });
+        until("only confirm removal of test fork",10,()->option()!=null && option().getMessage().toString().contains(fork));
+        confirm(JOptionPane.YES_OPTION);
+        until("delete",20,()->!ids().contains(fork)&&ids().contains(first)&&b("send").isEnabled());
+        check(true,"only disposable fork deleted");
+        edt(()->{b("connect").doClick();return null;});
+        connect();
+        until("history refresh",25,()->ids().contains(first));
+        switchTo(first);
+        check(edt(()->history().contains("FILES_OK")&&!ids().contains(fork)&&((JComboBox<?>)f("sessions")).getSelectedItem().toString().contains("Radio-QA")),"replay and alias survive OpenCode restart");
+    }
+    void parallel() throws Exception {
+        Object a=panel;
+        menu("并行新标签");
+        until("tab B",25,()->window.getContentManager().getContentCount()==2&&window.getContentManager().getSelectedContent().getComponent()!=a);
+        panel=edt(()->window.getContentManager().getSelectedContent().getComponent());
+        until("connect B",50,()->b("send").isEnabled());
+        Object second=panel;
+        edt(()->{window.getContentManager().setSelectedContent(window.getContentManager().getContent(0));return null;});
+        panel=a;
+        send("ACP_CASE_CANCEL wait for the long trace");
+        until("A streaming",25,()->history().contains("WAIT") && b("stop").isEnabled());
+        edt(()->{window.getContentManager().setSelectedContent(window.getContentManager().getContent(1));return null;});
+        panel=second;
+        send("ACP_CASE_HELLO parallel diagnostics");
+        check(reply().contains("你好，电台") && edt(()->!history().contains("WAIT")&&((JButton)field(a,"stop")).isEnabled()),"parallel B replies while A streams");
+        shot("06-parallel");
+        edt(()->{((JButton)field(a,"stop")).doClick();return null;});
+        until("A cancelled",20,()->((JButton)field(a,"send")).isEnabled());
+        send("ACP_CASE_MEMORY check B");
+        check(reply().contains("HISTORY_OK") && edt(()->!history().contains("已取消")),"cancel A keeps B history");
+        edt(()->{window.getContentManager().removeContent(window.getContentManager().getContent(1),true);return null;});
+        panel=a;
+    }
+
+    boolean selectModel(String model) throws Exception {
+        List<?> ids=edt(()->(List<?>)f("modelIds"));
+        int index=ids.indexOf(model);
+        if(index<0) {
+            log("MODEL unavailable "+model+"; free options "+ids.stream().filter(m->m.toString().endsWith("free")).limit(16).toList());
+            return false;
+        }
+        edt(()->{((JComboBox<?>)f("models")).setSelectedIndex(index);return null;});
+        until("set model",25,()->b("send").isEnabled());
+        String current=edt(()->((JComboBox<?>)f("models")).getToolTipText());
+        log("MODEL active "+current);
+        return model.equals(current);
+    }
+    static Dialog diffDialog() {
+        for(Window w:Window.getWindows()) if(w instanceof Dialog d && d.isShowing() && d.getTitle()!=null && d.getTitle().contains("写入前审查"))return d;
+        return null;
+    }
+    void review(boolean accept, String digits) throws Exception {
+        until("real ACP edit tool requested",120,()->diffDialog()!=null||b("send").isEnabled());
+        check(edt(()->diffDialog()!=null),"IDEA native diff opened");
+        Thread.sleep(1000);
+        shot(accept?"09-approve":"08-reject");
+        Path file=projectDir.resolve("Radio.java");
+        String old=Files.readString(file);
+        check(old.contains("TIMEOUT_MS = 1000"),"file unchanged before decision");
+        if(!accept) {
+            edt(()->{click(button("拒绝本次"));return null;});
+            reply();
+            check(Files.readString(file).equals(old),"denied OpenCode change preserved file");
+            return;
+        }
+        // Restrict even the automated confirmation to this exact fixture and one expected draft.
+        edt(()->{
+            Dialog d=diffDialog();
+            JComboBox<?> list=find(d,JComboBox.class,box->box.getItemCount()==1 && box.getItemAt(0).toString().endsWith("Radio.java"));
+            if(list==null)throw new AssertionError("unverified target");
+            var all=com.intellij.openapi.editor.EditorFactory.getInstance().getAllEditors();
+            String expected=old.replace("TIMEOUT_MS = 1000","TIMEOUT_MS = "+digits).trim();
+            boolean verified=java.util.Arrays.stream(all).anyMatch(e->e.getComponent().isShowing()
+                && SwingUtilities.getWindowAncestor(e.getComponent())==d && e.getDocument().getText().trim().equals(expected));
+            check(verified,"reviewed exactly one expected timeout replacement");
+            click(button("IDEA 写入并拒绝原请求"));return null;
+        });
+        until("verified confirmation",12,()->button("确认")!=null && visible(JTextArea.class,t->t.getText().contains("由 IDEA 写入")&&t.getText().contains("Radio.java"))!=null);
+        edt(()->{click(button("确认"));return null;});
+        until("write through IDEA",25,()->diffDialog()==null && b("send").isEnabled());
+        check(Files.readString(file).trim().equals(old.replace("TIMEOUT_MS = 1000","TIMEOUT_MS = "+digits).trim()),"IDEA saved exactly expected patch");
+        shot("10-saved");
+    }
     void scenario() throws Exception {
-        String digits=Integer.toString(ThreadLocalRandom.current().nextInt(2200,9000));
+        String digits=Integer.toString(ThreadLocalRandom.current().nextInt(3200,8900));
         BufferedImage image=draw(digits);
         ImageIO.write(image,"png",out.resolve("challenge.png").toFile());
+        ImageIO.write(draw("1000"),"png",projectDir.resolve("trace.png").toFile());
+        check(selectModel("lab/replay"),"isolated attachment observer");
+        paste(draw("1000"));
+        addFiles();
+        send("ACP_CASE_RADIO Check Radio.java against log and spec.pdf");
+        check(reply().contains("FILES_OK")&&edt(()->count()==0),"model endpoint verified PNG, Java, UTF-8 and valid PDF; no duplicate screenshot");
+        historyCases();
+        parallel();
+        fresh();
+        check(selectModel(System.getenv("RADIO_MODEL")),"real vision model selected");
         paste(image);
         shot("02-clipboard");
         send("Read the timeout value from this screenshot. Reply with the four digits only. Do not call tools.");
         String response=reply();
         log("TEST expected="+digits);
         shot("03-reply");
-        check(response.contains(digits),"blind OCR");
+        check(response.matches("(?s).*\\b"+digits+"\\b.*"),"blind OCR");
+        Files.writeString(out.resolve("target.txt"),digits);
+        fresh();
+        check(selectModel("lab/replay"),"isolated edit rejection fixture");
+        send("ACP_CASE_PATCH propose changing timeout per display");
+        review(false,digits);
+        fresh();
+        check(selectModel(System.getenv("RADIO_MODEL")),"real coding model selected");
+        send("Use the edit tool now to change exactly 'TIMEOUT_MS = 1000' to 'TIMEOUT_MS = "+digits+"' in Radio.java in the current project. Read Radio.java first if needed. Do not run any commands. Keep all other bytes unchanged.");
+        review(true,digits);
     }
 }
