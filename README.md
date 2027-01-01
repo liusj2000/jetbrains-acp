@@ -1,6 +1,6 @@
 # AgentPort · OpenCode 2 ACP 兼容版
 
-[下载 0.4.4-legacy.1](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.4-legacy.1) · [双版本 Windows 桌面记录](docs/windows-desktop-0.4.3-legacy.2.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
+[下载 0.4.4-legacy.1](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.4-legacy.1) · [Windows 与 Linux 桌面实测](docs/desktop-0.4.4.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
 
 本分支 `2021` 面向 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。插件使用 IDEA 自带的 Swing 和 Gson，直接启动本地 OpenCode 2，以 UTF-8 通过标准输入、标准输出交换 ACP JSON-RPC 消息。无需 JetBrains AI 订阅、JCEF 或交互式控制台。
 
@@ -11,12 +11,12 @@
 
 两个包使用相同插件 ID。每套 IDEA 只安装对应的一个。插件运行使用 IDE 的运行时，编译时才需要完整 JDK。IDEA、其 JVM 和 OpenCode 需要事先能在该机器上启动。未在 Windows 7 实机上验证这两套组合。
 
-**上一版 0.4.3-legacy.2 的 Windows 验证范围**　Windows Server 2025 的两个 Community 版本均从截图识别参数，经 OpenCode 2.7.0 发起编辑，使用原生差异窗口写入，复编后各通过 5 个边界检查。真实 CLI 的批量联测使用本机模型替身，桌面读图与改码使用在线模型。目标环境另见 [Win7 实机验收单](docs/win7-acceptance.md)。
+**0.4.4-legacy.1 验证范围**　Ubuntu 24.04 和 Windows Server 2025 的两个 Community 版本均从截图识别参数，经 OpenCode 2.7.0 发起编辑，使用原生差异窗口写入，复编后各通过 5 个边界检查。真实 CLI 的批量联测使用本机模型替身，桌面读图与改码使用在线模型。目标环境另见 [Win7 实机验收单](docs/win7-acceptance.md)。
 
 ## 安装和连接
 
 1. 在 Windows 7 上使用上述 VxKex NEXT 发行版。若需校验安装包，可在 CMD 执行以下命令，正确的 SHA-256 为 `FA93BBE1F736AC98A914EDD21C813B71D392D3983F431E9C0E7ED0D68D7524F2`。插件不安装或修改系统兼容层。
-2. 用 `where opencode2` 和 `where opencode` 找到程序。仅 Windows 7 需要给实际运行的 EXE 启用 VxKex。npm 的 CMD 包装器可能还会启动 Node 和原生程序。执行完整路径加 `--version` 核对 2.x，先完成模型和供应商配置。
+2. Windows 用 `where opencode2` 和 `where opencode` 找到程序。Linux 用 `command -v opencode2` 或 `command -v opencode` 确认可执行文件，使用其绝对路径。仅 Windows 7 需要给实际运行的 EXE 启用 VxKex。npm 的 CMD 包装器可能还会启动 Node 和原生程序。执行完整路径加 `--version` 核对 2.x，先完成模型和供应商配置。
 3. 在 IDEA 的 **Settings → Plugins → ⚙ → Install Plugin from Disk** 选择对应 ZIP，重启后打开可信项目，选择 **View → Tool Windows → AgentPort**。
 4. 点击 **…** 选择可执行文件，例如 `D:\Tools\OpenCode\opencode.exe`。只填写文件路径，插件自动附加 `acp`。留空时按 PATH 自动查找，优先查找 opencode2，然后查找 opencode。支持 EXE、CMD 和 BAT，使用 EXE 可减少中间进程。批处理路径包含 shell 特殊字符时请改用直接 EXE。
 5. 点击 **连接**。成功后面板显示协商的 ACP 版本和服务端返回的程序信息，并记住路径。确认显示 OpenCode 2.x。若同时装了 1.x 和 2.x，建议明确指定 2.x 的文件。协议版本 1 与应用版本 2.x 含义不同。
@@ -38,7 +38,7 @@ certutil -hashfile KexSetup_Release_1.2.3.2463_20261227_2020.exe SHA256
 
 0.4.4 修复了 Linux IDEA 2023.3 在还原和重新采用差异段后可能无法确认保存的问题。权限审查改由 IDEA 在非模态状态下调度。发布时，两套 Linux 和两套 Windows 桌面都必须用相应候选包复现旧值、识别图片、验证差异和重新编译。
 
-0.4.3 修复了完整 IDEA 中 Ctrl+V 受全局粘贴动作影响的问题。快捷键仅在 AgentPort 输入框中注册。在 2021 分支手动运行 AgentPort compatibility 或推送提交消息带有 `[desktop]` 标记时，Windows JDK 11 和 17 任务会分别在原有联测后安装同一候选 ZIP，额外执行桌面回归。若桌面回归失败，发布会跳过。桌面任务只在一次性托管机运行，使用合成项目和免费模型。请勿在真实项目上运行该测试驱动。
+Ctrl+V 快捷键仅在 AgentPort 输入框中注册。在 2021 分支手动运行 AgentPort compatibility 或推送提交消息带有 `[desktop]` 标记时，Windows 和 Linux 的两版 IDE 会分别安装对应的候选 ZIP，执行桌面回归。若桌面回归失败，发布会跳过。桌面任务只在一次性托管机运行，使用合成项目和免费模型。请勿在真实项目上运行该测试驱动。
 
 ## 审查 OpenCode 的修改
 

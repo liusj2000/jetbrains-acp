@@ -1,0 +1,65 @@
+https://github.com/liusj2000/jetbrains-acp/actions/runs/53070017972/job/164335076841
+TEST compiler javac 11.0.33.1
+TEST candidate AgentPort-IDEA-2021.3-jdk11-0.4.3-legacy.2.zip 152c541385f40f18c2333abc6d7bf1eabcd0ad724948cb22217e4f124aaa1b4f
+IDE runtime IC-213.5744.223 Java 11.0.13+7-b1751.19 JetBrains s.r.o.
+PASS blind OCR opencode/mimo-v2.6-flash-free 7872
+PASS restore hunk in preview
+PASS reapply hunk in preview
+PASS preview did not change source
+PASS redo restored new value
+PASS five timer checks at 7872
+PASS pre-fix test failed, post-fix compiled independently and passed
+
+https://github.com/liusj2000/jetbrains-acp/actions/runs/53070017972/job/164335077039
+TEST compiler javac 17.0.21.1
+TEST candidate AgentPort-IDEA-2023.3-jdk17-0.4.3-legacy.2.zip e977ae6217cb830d5993ff15fe379b99d22b08041421c14e9907be0bec50a13f
+IDE runtime IC-233.11799.241 Java 17.0.9+7-b1087.7 JetBrains s.r.o.
+PASS blind OCR opencode/mimo-v2.6-flash-free 6536
+PASS restore hunk in preview
+PASS reapply hunk in preview
+PASS preview did not change source
+FAIL java.lang.AssertionError: verified confirmation
+Caused by: java.lang.Throwable: Write-unsafe context! Model changes are allowed from write-safe contexts only. Please ensure you're using invokeLater/invokeAndWait with a correct modality state (not "any"). See TransactionGuard documentation for details.
+
+https://github.com/liusj2000/jetbrains-acp/actions/runs/53070380197/job/164336231029
+TEST compiler javac 11.0.33.1
+TEST candidate AgentPort-IDEA-2021.3-jdk11-0.4.3-legacy.2.zip 152c541385f40f18c2333abc6d7bf1eabcd0ad724948cb22217e4f124aaa1b4f
+/home/runner/work/jetbrains-acp/jetbrains-acp/scripts/desktop/Scenario.java:421: error: cannot find symbol
+  symbol:   method nonModal()
+  location: class ModalityState
+
+https://github.com/liusj2000/jetbrains-acp/actions/runs/53070380197/job/164336230662
+TEST compiler javac 17.0.21.1
+TEST candidate AgentPort-IDEA-2023.3-jdk17-0.4.3-legacy.2.zip e977ae6217cb830d5993ff15fe379b99d22b08041421c14e9907be0bec50a13f
+IDE runtime IC-233.11799.241 Java 17.0.9+7-b1087.7 JetBrains s.r.o.
+PASS blind OCR opencode/mimo-v2.6-flash-free 7417
+PASS restore hunk in preview
+PASS reapply hunk in preview
+PASS preview did not change source
+FAIL java.lang.AssertionError: verified confirmation
+Caused by: java.lang.Throwable: Write-unsafe context! Model changes are allowed from write-safe contexts only. Please ensure you're using invokeLater/invokeAndWait with a correct modality state (not "any"). See TransactionGuard documentation for details.
+
+https://github.com/liusj2000/jetbrains-acp/actions/runs/53070733882/job/164338032928
+TEST candidate AgentPort-IDEA-2021.3-jdk11-0.4.4-legacy.1.zip e63301c44f7e2e203c615617dce29a0c8ae4a6a25565bbbcadc8258a3a48caae
+IDE runtime IC-213.5744.223 Java 11.0.13+7-b1751.19 JetBrains s.r.o.
+PASS blind OCR opencode/mimo-v2.6-flash-free 6714
+PASS restore hunk in preview
+PASS reapply hunk in preview
+PASS IDEA saved exactly expected patch
+PASS redo restored new value
+Write-unsafe context! Model changes are allowed from write-safe contexts only. Please ensure you're using invokeLater/invokeAndWait with a correct modality state (not "any"). See TransactionGuard documentation for details.
+	at com.intellij.openapi.fileEditor.impl.FileEditorManagerImpl.openFileImpl4Edt(FileEditorManagerImpl.java:992)
+	at qa.Scenario.lambda$activate$2(Scenario.java:81)
+IDE reported write-unsafe context
+
+https://github.com/liusj2000/jetbrains-acp/actions/runs/53070733882/job/164338032993
+TEST candidate AgentPort-IDEA-2023.3-jdk17-0.4.4-legacy.1.zip fb05597878eff104ba792c827fc838b41ed803415620009535da59e98274b522
+IDE runtime IC-233.11799.241 Java 17.0.9+7-b1087.7 JetBrains s.r.o.
+PASS blind OCR opencode/mimo-v2.6-flash-free 8665
+PASS restore hunk in preview
+PASS reapply hunk in preview
+PASS IDEA saved exactly expected patch
+PASS redo restored new value
+PASS no write-unsafe context in IDE log
+PASS five timer checks at 8665
+PASS pre-fix test failed, post-fix compiled independently and passed

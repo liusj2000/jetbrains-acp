@@ -1,10 +1,22 @@
 # 开发问题、原因及解决措施记录
 
-**日期**　2027-01-01　**分支**　2021　**当前版本**　0.4.3-legacy.2
+**日期**　2027-01-01　**分支**　2021　**当前版本**　0.4.4-legacy.1
 
 本记录把实际执行、源码审查和环境限制分开。下文的“模拟通过”指独立进程按 ACP 交换真实管道数据，不能代替 OpenCode 2、IDEA 或 Windows 7 的实机验收。背景参见 [设计说明](design.md)。
 
-## 0.4.3-legacy.2 当前结论与排查顺序
+## 0.4.4-legacy.1 · 差异窗口、测试驱动与进程清理
+
+| 编号 | 复现、原因和处理 | 可核对的证据 |
+| --- | --- | --- |
+| P31 | 旧版在 Linux IDEA 2023.3 中能显示差异和切换草稿，选择 IDEA 写入后没有出现第二次确认。日志出现 `Write-unsafe context!`。普通 Swing 回调可以运行在事件线程，却不能保证模态窗口具备 IDEA 所需的写入上下文。将权限审查入口移交给 IDEA 在 NON_MODAL 状态调度，执行前检查项目、连接代号和客户端。保留原文件预检，未绕开权限确认 | [第一次在 Swing 按钮调用复现](https://github.com/liusj2000/jetbrains-acp/actions/runs/53070017972/job/164335077039) 与[原生鼠标复现](https://github.com/liusj2000/jetbrains-acp/actions/runs/53070380197/job/164336230662)。分别读出 6536 和 7417，都停在确认步骤，不能计入改码通过 |
+| P32 | 驱动改用 IDEA 调度撤销时，213 SDK 编译报告找不到 nonModal()。改用两个 SDK 的公共常量 ModalityState.NON_MODAL | [失败任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/53070380197/job/164336231029)。属于测试驱动编译失败。此前同一 213 发布 ZIP 的[首轮测试](https://github.com/liusj2000/jetbrains-acp/actions/runs/53070017972/job/164335076841) 已验证 7872 和 5 个边界点 |
+| P33 | 旧用例只核对差异后确认保存，未把“还原此段 → 采用此段”和 IDE 日志作为发布条件。补充原生鼠标点击、确认、撤销、重做、落盘复编和日志核对，并让两版 Linux 桌面与两版 Windows 桌面共同参与发布 | [失败与首轮通过摘要](test-logs/legacy441/linux-before-fix.txt) · [四桌面复测](desktop-0.4.4.md) |
+| P34 | 修复 P31 后，2023.3 已通过。2021.3 虽完成保存和重做，日志检查发现测试驱动 Scenario.activate 直接在 Swing 队列调用 FileEditorManager.openFile。将打开文件、激活窗口和切换标签等操作放到 IDEA 的 NON_MODAL 队列。继续从 Swing 队列观察模态对话框，避免等待窗口关闭才能读取控件 | [213 日志检查失败](https://github.com/liusj2000/jetbrains-acp/actions/runs/53070733882/job/164338032928) · [233 通过](https://github.com/liusj2000/jetbrains-acp/actions/runs/53070733882/job/164338032993)。出现日志错误的 213 本轮未复编，不能按成功统计。最终要求 idea.log 存在且不含写入上下文错误 |
+| P35 | Windows JDK 17 在 L14 成功后清理临时目录时，删除 TMP 下的 Bun DLL 返回 WinError 5。首个进程退出有等待，重连进程依靠异步清理。日志不能确定哪一进程仍持有文件。LiveAcp 现在等待第二个进程退出，10 秒超时即令测试失败。仅 Windows 清理临时目录遇到 WinError 5 或 32 时额外重试最多 5 次，累计最多等待 3 秒，持续失败仍报错 | [原任务](https://github.com/liusj2000/jetbrains-acp/actions/runs/53070733882/job/164338032902) · [另一次 Windows 清理失败](https://github.com/liusj2000/jetbrains-acp/actions/runs/53071186123/job/164339530329) · [本机临时目录与模拟清理结果](test-logs/legacy441/cleanup.txt)。发布联测输出另核对重连进程已退出，未人为锁定 Windows DLL |
+
+分诊时区分三类结果。没有二次确认且日志出现写入上下文错误，检查 P31。已确认并显示“已保存”后工具返回取消，核对磁盘及 P27。若提示外部变更、文件只读或未保存，先保留现有编辑，再生成新提案。不要通过自动放行原始工具绕开冲突。
+
+## 0.4.3-legacy.2 排查记录
 
 2027-01-01 按 [受测源码](https://github.com/liusj2000/jetbrains-acp/tree/12ce639ae6455079765fbec2b5a12c663e7ff9e0) 复核。版本号以下方各节标题为准，旧记录的“待测”仅描述当时状态。新出现的问题先确认所装 ZIP、IDEA 的 Help → About 和 OpenCode 可执行文件，再按下表选择验证步骤。
 
@@ -17,7 +29,7 @@
 | P29　后续不能将普通测试误作桌面发布 | 原自动发布条件与可选桌面步骤不同，单看绿色工作流无法确认该步骤实际执行 | 主工作流让桌面与发布共用触发条件，发布依赖两个系统的四个任务。检查每个 Windows 任务里的 IDE runtime、TEST candidate 和 PASS five timer checks，并与发布资产比对 |
 | P30　Win7 兼容性待定 | 托管 Windows 使用 Server 2025，无法证明目标系统、VxKex、JBR 或 OpenCode 的启动和控制台兼容性 | 记录最低失败层次。先验证 IDE 与 EXE 各自启动，再验证 Probe、面板、写入和进程退出。参见[实机记录单](win7-acceptance.md) |
 
-当前版本调整测试驱动、工作流和打包版本。首轮 213 通过，无证据表明需要改动插件业务逻辑。P14–P16 的原始缺口现已有 Windows 实际差异窗口的补充证据，Windows 人工 Ctrl+Z、多文件保存中断及 Win7 仍无通过记录。
+0.4.3-legacy.2 调整测试驱动、工作流和打包版本。首轮 213 通过，无证据表明需要改动插件业务逻辑。P14–P16 的原始缺口现已有 Windows 实际差异窗口的补充证据，Windows 人工 Ctrl+Z、多文件保存中断及 Win7 仍无通过记录。
 
 ## 0.4.3-legacy.1 Windows 桌面验证
 

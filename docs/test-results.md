@@ -1,8 +1,8 @@
 # AgentPort · OpenCode 2 ACP 测试报告
 
-## 0.4.3-legacy.2 · 当前发布验收
+## 0.4.4-legacy.1 · 当前发布验收
 
-2027-01-01 · [受测提交 12ce639](https://github.com/liusj2000/jetbrains-acp/commit/12ce639ae6455079765fbec2b5a12c663e7ff9e0) · [发布工作流](https://github.com/liusj2000/jetbrains-acp/actions/runs/53069055002) · [桌面证据和前后源码](windows-desktop-0.4.3-legacy.2.md) · [Win7 单独验收](win7-acceptance.md)
+2027-01-01 · [受测源码](https://github.com/liusj2000/jetbrains-acp/commit/b1adad95bdd40715f7e6d7586288ff7459ae4743) · [本次构建](https://github.com/liusj2000/jetbrains-acp/actions/runs/53071443522) · [四个完整桌面和前后源码](desktop-0.4.4.md) · [Win7 验收单](win7-acceptance.md)
 
 按以下层次判断证据。编号沿用后文各版原始用例。不同环境执行同一用例按执行次数统计。
 
@@ -14,9 +14,33 @@
 | 真实 CLI · [LiveAcp](../src/legacyTest/java/com/agentport/jetbrains/LiveAcp.java) | L01–17 含 L08a，核对握手、UTF-8、多轮、模型、读取、拒绝与放行、完成差异、取消、重连和防重放 | 每版 CLI 18 项。L16 的 2000 是测试代码写入的本地草稿 |
 | Swing 面板 · [PanelAcp](../src/legacyTest/java/com/agentport/jetbrains/PanelAcp.java) | S01–08 验证连接、流式输出、切换模型、工具、拒绝、允许、停止与断开 | 每版 CLI 8 项，审查决定由回调提供 |
 | 系统剪贴板与会话 · [FeatureAcp](../src/legacyTest/java/com/agentport/jetbrains/FeatureAcp.java) | F01–27 覆盖下方 0.4.2 表。F13 需要接收端同时观察到模型 second 和 reasoning_effort=high，F16 需恢复两项 | 每版 CLI 27 项。验证参数传递，不评价模型思考质量 |
-| 完整 IDEA · [Scenario](../scripts/desktop/Scenario.java) | W01–12 用真实 IDE 进程、原生差异窗口、系统 Ctrl+V 与独立编译器验证临时项目 | 模型与桌面实测见[专页](windows-desktop-0.4.3-legacy.2.md)。目标系统 Win7 另记 K01–13 |
+| 完整 IDEA · [Scenario](../scripts/desktop/Scenario.java) | W01–12 与 E01–03 用真实 IDE 进程、原生差异窗口、系统 Ctrl+V 与独立编译器验证临时项目 | 模型与桌面实测见[专页](desktop-0.4.4.md)。目标系统 Win7 另记 K01–14 |
 
 L、S、F 使用 [test_opencode.py](../scripts/test_opencode.py) 在 127.0.0.1 提供确定性 SSE 响应。协议、进程、工具和临时文件操作由实际程序执行。只有桌面记录中标明的读图与编码步骤使用在线模型。
+
+| 运行环境与目标包 | 基础 | 平台 | OpenCode 2.4.2 | OpenCode 2.7.0 | 该次发布工作流日志 |
+| --- | --- | --- | --- | --- | --- |
+| Ubuntu 24.04，213 / JDK 11 | 37 | 3 | 53 | 53 | [摘要](test-logs/legacy441/ubuntu-jdk11.txt) |
+| Ubuntu 24.04，233 / JDK 17 | 37 | 3 | 53 | 53 | [摘要](test-logs/legacy441/ubuntu-jdk17.txt) |
+| Windows Server 2025，213 / JDK 11 | 37 | 未执行 | 53 | 53 | [摘要](test-logs/legacy441/windows-jdk11.txt) |
+| Windows Server 2025，233 / JDK 17 | 37 | 未执行 | 53 | 53 | [摘要](test-logs/legacy441/windows-jdk17.txt) |
+
+四组基础检查共 148 次。真实 OpenCode 的 L、S、F 在两个操作系统、两套目标包、两个 CLI 版本共 8 组执行，合计 424 次。另有 6 次平台检查和 13 项发布、日志保护测试。每份日志是选取的原始行，首行指向对应任务。同次构建的两份 ZIP 各由一个 Windows 和一个 Linux 桌面任务加载。表中“平台”列只统计 I 组。完整桌面任务另计，日志见桌面专页。Windows 控制台的个别 G 组中文提示含转码损失。日志保留原始 PASS 编号和可读部分，具体验证条件以 ReviewCheck 的断言为准。[verify-ci.py](../scripts/verify-ci.py) 检查日志、插件描述符及字节码版本。
+
+[预发布版](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.4-legacy.1) 标签指向上方受测提交。发布资产、Windows CLI 任务和四份桌面记录中的 ZIP 散列一致。以下清单按原格式计算的 SHA-256 与 GitHub 的 [SHA256SUMS.txt](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.4-legacy.1/SHA256SUMS.txt) 资产散列一致。
+
+```text
+e63301c44f7e2e203c615617dce29a0c8ae4a6a25565bbbcadc8258a3a48caae  AgentPort-IDEA-2021.3-jdk11-0.4.4-legacy.1.zip
+fb05597878eff104ba792c827fc838b41ed803415620009535da59e98274b522  AgentPort-IDEA-2023.3-jdk17-0.4.4-legacy.1.zip
+```
+
+## 历史版本存档
+
+以下“当前”“未测”“待验收”均指各节标题中的原始版本。旧日志和哈希不能用于校验新包。Win7 的当前用例改用 K 前缀，以区别旧表与桌面 W 组。
+
+## 0.4.3-legacy.2 · 发布存档
+
+2027-01-01 · [受测提交 12ce639](https://github.com/liusj2000/jetbrains-acp/commit/12ce639ae6455079765fbec2b5a12c663e7ff9e0) · [发布工作流](https://github.com/liusj2000/jetbrains-acp/actions/runs/53069055002) · [桌面证据和前后源码](windows-desktop-0.4.3-legacy.2.md) · [Win7 单独验收](win7-acceptance.md)
 
 | 运行环境与目标包 | 基础 | 平台 | OpenCode 2.4.2 | OpenCode 2.7.0 | 该次发布工作流日志 |
 | --- | --- | --- | --- | --- | --- |
@@ -33,10 +57,6 @@ L、S、F 使用 [test_opencode.py](../scripts/test_opencode.py) 在 127.0.0.1 �
 152c541385f40f18c2333abc6d7bf1eabcd0ad724948cb22217e4f124aaa1b4f  AgentPort-IDEA-2021.3-jdk11-0.4.3-legacy.2.zip
 e977ae6217cb830d5993ff15fe379b99d22b08041421c14e9907be0bec50a13f  AgentPort-IDEA-2023.3-jdk17-0.4.3-legacy.2.zip
 ```
-
-## 历史版本存档
-
-以下“当前”“未测”“待验收”均指各节标题中的原始版本。旧日志和哈希不能用于校验新包。Win7 的当前用例改用 K 前缀，以区别旧表与桌面 W 组。
 
 ## 0.4.3-legacy.1 · Windows 完整桌面与项目改码
 

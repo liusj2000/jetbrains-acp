@@ -1,0 +1,10 @@
+2027-01-01 | scripts/test_opencode.py fixture_directory | b1adad95bdd40715f7e6d7586288ff7459ae4743
+C01 Linux scratch: create real directory and a file, then require directory removal.
+C02-C06 inject PermissionError into cleanup with mocked OS name and sleep.
+No physical Windows lock was injected. Tuple: (success, cleanup calls, sleep calls).
+C01 actual temporary directory removed on Linux
+C02 simulated nt error 5, failures=1 observed= (True, 2, 1)
+C03 simulated nt error 32, failures=5 observed= (True, 6, 5)
+C04 simulated nt error 5, failures=6 observed= (False, 6, 5)
+C05 simulated posix error 5, failures=1 observed= (False, 1, 0)
+C06 simulated nt error 999, failures=1 observed= (False, 1, 0)

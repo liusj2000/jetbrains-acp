@@ -3,13 +3,13 @@
 | 项目 | 约定 |
 | --- | --- |
 | 维护分支 | [2021](https://github.com/liusj2000/jetbrains-acp/tree/2021)，起点 [8742472](https://github.com/liusj2000/jetbrains-acp/commit/874247279b6bf5a8abb17002f02f03832e3a831f) |
-| 版本 | 0.4.3-legacy.2，2027-01-01 |
+| 版本 | 0.4.4-legacy.1，2027-01-01 |
 | 目标环境 | Windows 7 SP1 x64，VxKex NEXT [KexSetup_Release_1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020) |
 | 上层应用 | IntelliJ IDEA 2021.3.x 和 2023.3.x，使用各自的运行时 |
 | 协议基线 | OpenCode 2，[v2.7.0 服务实现](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts)，ACP protocolVersion 1 |
 | 相关文件 | [安装与编译](../README.md) · [问题、措施与实测边界](issues.md) |
 
-本文按 [12ce639](https://github.com/liusj2000/jetbrains-acp/commit/12ce639ae6455079765fbec2b5a12c663e7ff9e0) 核对。插件版本带有打包后缀，ACP 的 clientInfo.version 为 0.4.3，protocolVersion 为 1，目标程序为 OpenCode 2.x。这四个版本字段各有含义。IDEA 的 Java 版本与项目所配置的 SDK 也应分别记录。[本次实测](test-results.md) 按模拟对端、真实 CLI、平台组件、完整 IDE 和目标机器分层列出。
+本文按 [b1adad9](https://github.com/liusj2000/jetbrains-acp/commit/b1adad95bdd40715f7e6d7586288ff7459ae4743) 核对。插件版本带有打包后缀，ACP 的 clientInfo.version 为 0.4.4，protocolVersion 为 1，目标程序为 OpenCode 2.x。这四个版本字段各有含义。IDEA 的 Java 版本与项目所配置的 SDK 也应分别记录。[本次实测](test-results.md) 按模拟对端、真实 CLI、平台组件、完整 IDE 和目标机器分层列出。
 
 ## 1. 设计目标与取舍
 
@@ -86,7 +86,7 @@ sequenceDiagram
 每条消息占一行，使用 UTF-8，文本内部的换行由 JSON 编码。协议和进程诊断分别从 stdout 与 stderr 读取。以下示例省略换行符，ID 仅用于说明。
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"AgentPort","version":"0.4.3"}}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"AgentPort","version":"0.4.4"}}}
 ```
 
 ```json
@@ -111,7 +111,7 @@ sequenceDiagram
 
 ## 4. 线程、超时和资源
 
-- Swing 事件线程更新控件并处理差异审查，确认时还会同步校验目标和保存文档。进程创建在后台进行。stdout 读取、stderr 排空和串行写入各用独立线程，避免写入交错或错误管道阻塞。模态权限对话框通过事件线程展示。
+- Swing 事件线程更新控件并处理差异审查，确认时还会同步校验目标和保存文档。进程创建在后台进行。stdout 读取、stderr 排空和串行写入各用独立线程，避免写入交错或错误管道阻塞。权限对话框还需要 IDEA 允许写入的上下文。在生产环境，窗口工厂传入调度器，使用 Application.invokeLater 与 ModalityState.NON_MODAL。普通流式输出仍走 Swing 事件线程。独立面板测试的默认构造方法使用 Swing 调度。
 - 面板构造客户端时为除 session/prompt 外的请求设置 45 秒超时。模型推理没有固定的总时限。检查程序最多等待两次握手共 95 秒。启动失败、解析异常、对端关闭管道时解除挂起的请求。
 - 同一面板一次只发送一个 prompt。清屏只清本地文本。断开和项目释放时结束进程及可识别的后代进程，并忽略旧连接返回的数据。进程树清理依赖运行时和操作系统支持，批处理启动的后代需实机检查。
 - 插件只保留最近 2048 个 stderr 字符供诊断。聊天记录保存在面板内存，长会话可用清屏减少显示开销。关闭后 OpenCode 自身的会话持久化由其配置决定。
@@ -182,7 +182,7 @@ flowchart TD
 
 IDEA 按键分派早于 Swing 的组件键位映射。在聊天输入框上注册局部 DumbAwareAction 和 Ctrl+V 快捷键，沿用输入框的粘贴分流，不修改 IDE 全局键位。测试通过系统剪贴板放入图片，实际聚焦输入框后使用 Robot 发送组合键，检查缩略图与下游请求。
 
-[Windows 桌面用例](windows-desktop-0.4.3.md)借助独立的测试插件观察 IDEA 工具窗口和原生差异编辑器。它安装在一次性配置目录中，未打入发布包。普通矩阵通过本地服务核验真实 CLI 发出的请求。带 `[desktop]` 的 2021 分支发布提交及手动触发的主工作流在两台 Windows 运行器上分别安装对应的候选 ZIP，使用合成图片、临时项目和免费模型验证读图与修改。
+[Windows 桌面用例](windows-desktop-0.4.3.md)借助独立的测试插件观察 IDEA 工具窗口和原生差异编辑器。它安装在一次性配置目录中，未打入发布包。普通矩阵通过本地服务核验真实 CLI 发出的请求。带 `[desktop]` 的 2021 分支发布提交及手动触发的主工作流在两台 Windows 运行器上分别安装对应的候选 ZIP，使用合成图片、临时项目和免费模型验证读图与修改。0.4.4 起，同一发布流程另在 Linux 验证这两份安装包。
 
 测试在用户界面执行两条审查路径。拒绝时要求磁盘内容不变。批准时先核对唯一目标文件与差异编辑器全文，再由 IDEA 写入并拒绝原始工具请求，防止第二次写入。测试驱动在 IDE 退出后重新比对源码，只编译与预期变更一致的样例。自动确认仅存在于隔离的测试驱动，正常安装仍由用户决定。
 
@@ -190,4 +190,10 @@ IDEA 按键分派早于 Swing 的组件键位映射。在聊天输入框上注�
 
 [run.py](../scripts/desktop/run.py) 根据 javac 主版本选择已固定 SHA-256 的 Community ZIP。213 的 product-info.json 未列出启动 JAR 和额外 JVM 参数，运行器使用发行版 lib 目录、Idea 前缀与独立配置路径。233 延用发行版启动元数据。[Scenario.java](../scripts/desktop/Scenario.java) 在 IDE 进程内读取 ApplicationInfo 和 Runtime.version，实际 IC 构建号与运行时主版本必须同时匹配。
 
-[主工作流](../.github/workflows/build.yml) 在 2021 分支手动运行或推送最后一次提交带 `[desktop]` 时启动双桌面验收。两份 ZIP 经 Linux 构建后交给对应的 Windows 任务。每个任务先校验 ZIP 和 CLI，再运行真实桌面。发布任务仅消费同轮产物，检查分支头和现有标签。常规推送只回归，PR 不发布。独立开发工作流运行源码构建的 Java 11 桌面，不能代替发布包验收。
+[主工作流](../.github/workflows/build.yml) 在 2021 分支手动运行或推送最后一次提交带 `[desktop]` 时启动四个桌面任务。两份 ZIP 经 Linux 构建并完成初次联测后分发到对应版本的 Linux 和 Windows。Windows 还会先做一次真实 CLI 联测。发布任务仅消费同轮产物，检查分支头和现有标签。常规推送只回归，PR 不发布。独立 Windows 开发工作流运行源码构建的 Java 11 桌面，独立 Linux 工作流下载已发布的 ZIP。两者都不能代替发布前的四次候选包桌面验收。
+
+## 0.4.4 权限窗口与桌面回归
+
+[AgentPortPanel](../src/legacy/java/com/agentport/jetbrains/AgentPortPanel.java) 从读取线程收到权限请求后，将界面操作交给 [AgentPortWindowFactory](../src/legacy/java/com/agentport/jetbrains/AgentPortWindowFactory.java) 提供的调度器。项目释放后不再打开窗口。回调开始时核对连接代号和客户端是否仍可用，再将任务放入串行审查队列。其他模态窗口未关闭时可能延后显示。对话框打开后仍需核对连接状态，确认后重新校验全部目标，任何一项授权都不会因改用 IDEA 调度而自动批准。
+
+在 Linux 的 Xvfb 与 Openbox 桌面中，两套 IDE 使用各自发行版的 JBR。Windows 与 Linux 共用场景驱动。还原和采用差异段时用 Robot 点击，等待右侧草稿内容与原文、预期结果分别一致，再次检查磁盘。写入后用 IDE UndoManager 撤销、重做并保存，最后用独立 JDK 复编。驱动要求 idea.log 存在，并检查是否出现 `Write-unsafe context!`。详情见[用例和实测限制](desktop-0.4.4.md)。

@@ -1,0 +1,4 @@
+public class Radio {
+    static final int TIMEOUT_MS = 7754;
+    static boolean expired(int elapsed) { return elapsed >= TIMEOUT_MS; }
+}
