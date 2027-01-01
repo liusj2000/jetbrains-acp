@@ -1,8 +1,20 @@
 # 开发问题、原因及解决措施记录
 
-**日期**　2027-01-01　**分支**　2021　**当前版本**　0.4.2-legacy.1
+**日期**　2027-01-01　**分支**　2021　**当前版本**　0.4.3-legacy.1
 
 本记录把实际执行、源码审查和环境限制分开。下文的“模拟通过”指独立进程按 ACP 交换真实管道数据，不能代替 OpenCode 2、IDEA 或 Windows 7 的实机验收。背景参见 [设计说明](design.md)。
+
+## 0.4.3-legacy.1 Windows 桌面验证
+
+| 现象和记录 | 原因 | 处理及复验 |
+| --- | --- | --- |
+| [启动后未进入项目](https://github.com/liusj2000/jetbrains-acp/actions/runs/53065435963) | 新配置触发首次启动对话框 | 使用专用 UI 测试启动参数和临时配置，检查项目、主窗口和插件面板均已显示 |
+| [输入焦点不稳定](https://github.com/liusj2000/jetbrains-acp/actions/runs/53065892895) | 窗口显示后焦点可能仍在编辑器 | 通过鼠标点击输入框，按键前核验焦点 |
+| [系统 Ctrl+V 无缩略图](https://github.com/liusj2000/jetbrains-acp/actions/runs/53066247235) | 有焦点时直接调用 paste 可用，真实组合键却未到达组件的 Swing 粘贴处理，单测遗漏了 IDEA 快捷键分派 | [在输入框注册局部快捷键](https://github.com/liusj2000/jetbrains-acp/commit/4124c23ef96426b32d0b0a11acf2ea09fd59b761)，以实际 Ctrl+V 和接收端内容为判据，移除测试中的直接调用兜底 |
+| [免费视觉服务不可用](https://github.com/liusj2000/jetbrains-acp/actions/runs/53066552269) | 模型列表可选无法保证本次端点可用或成功读图，失败后未发草稿也会阻止切换 | 每次尝试记录模型及返回值，首选 MiMo，备用 Nemotron 或本地 Qwen3-VL。严格要求四位数正确。编码步骤另行要求真实 DeepSeek 请求 |
+| [布局未就绪](https://github.com/liusj2000/jetbrains-acp/actions/runs/53067037818) | 控件尚未显示时获取屏幕坐标会抛出 IllegalComponentStateException | 等待组件可见且有尺寸后再定位，保留超时与失败截图 |
+
+[复验步骤、结果与限制](windows-desktop-0.4.3.md)
 
 ## 0.4.2-legacy.1 会话、附件与操作面板
 

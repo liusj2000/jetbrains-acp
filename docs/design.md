@@ -3,7 +3,7 @@
 | 项目 | 约定 |
 | --- | --- |
 | 维护分支 | [2021](https://github.com/liusj2000/jetbrains-acp/tree/2021)，起点 [8742472](https://github.com/liusj2000/jetbrains-acp/commit/874247279b6bf5a8abb17002f02f03832e3a831f) |
-| 版本 | 0.4.2-legacy.1，2027-01-01 |
+| 版本 | 0.4.3-legacy.1，2027-01-01 |
 | 目标环境 | Windows 7 SP1 x64，VxKex NEXT [KexSetup_Release_1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020) |
 | 上层应用 | IntelliJ IDEA 2021.3.x 和 2023.3.x，使用各自的运行时 |
 | 协议基线 | OpenCode 2，[v2.7.0 服务实现](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts)，ACP protocolVersion 1 |
@@ -171,3 +171,11 @@ flowchart TD
 1. session/load 回复前即可收到回放通知。客户端先设置目标 ID，界面把文本写到独立缓冲。成功后替换历史并清空旧差异。失败时恢复旧 ID 和命令表。历史工具事件不会变成可写的差异。分叉完成后主动 load 新 ID。
 2. 切换期间禁止提交。正在回复时，排队动作锁定文本并记录当时的路径。仅在 end_turn 后继续。断开使先前代号的回调失效，撤回排队、取消和错误均不自动继续。删除记录需要二次确认。
 3. 附件使用 attachment:///文件名 表示，避免在资源 URI 携带父目录。当前文件路径复选框独立生效。按文件数量、字节数、解码前图片宽高及像素数限制资源。JVM 解码器支持范围依运行时变化。外部模型可能拒收不支持的媒体，连接能力只代表 ACP 请求成功。
+
+## 0.4.3 桌面快捷键与验证设计
+
+IDEA 按键分派早于 Swing 的组件键位映射。在聊天输入框上注册局部 DumbAwareAction 和 Ctrl+V 快捷键，沿用输入框的粘贴分流，不修改 IDE 全局键位。测试通过系统剪贴板放入图片，实际聚焦输入框后使用 Robot 发送组合键，检查缩略图与下游请求。
+
+[Windows 桌面用例](windows-desktop-0.4.3.md)借助独立的测试插件观察 IDEA 工具窗口和原生差异编辑器。它安装在一次性配置目录中，未打入发布包。普通矩阵通过本地服务核验真实 CLI 发出的请求。带 `[desktop]` 的 2021 分支发布提交在 Windows JDK 17 任务内另行安装同一候选 ZIP，使用合成图片、临时项目和免费模型验证读图与修改。
+
+测试在用户界面执行两条审查路径。拒绝时要求磁盘内容不变。批准时先核对唯一目标文件与差异编辑器全文，再由 IDEA 写入并拒绝原始工具请求，防止第二次写入。测试驱动在 IDE 退出后重新比对源码，只编译与预期变更一致的样例。自动确认仅存在于隔离的测试驱动，正常安装仍由用户决定。

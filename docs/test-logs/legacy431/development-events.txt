@@ -1,0 +1,63 @@
+IDE project opened Radio java.awt.Dimension[width=1024,height=768]
+PASS real IDEA frame and AgentPort visible
+PASS connected to real OpenCode 2
+MODEL lab/replay
+MODEL active lab/replay
+PASS isolated attachment observer
+TEST focused true true
+PASS native Ctrl+V image
+PASS screenshot and PNG thumbnails plus Java, Chinese text and PDF
+PASS removed only extra screenshot
+REPLY FILES_OK
+[Token] 输入 10 · 输出 2
+PASS model endpoint verified PNG, Java, UTF-8 and valid PDF; no duplicate screenshot
+TEST menu 重命名（本机）
+PASS local alias visible
+TEST menu 从当前会话分叉
+PASS forked transcript
+PASS new session isolation
+PASS history and local alias restored
+TEST menu 删除其他会话…
+PASS only disposable fork deleted
+PASS connected to real OpenCode 2
+MODEL lab/replay
+PASS replay and alias survive OpenCode restart
+TEST menu 并行新标签
+REPLY 你好，电台 🌊
+[Token] 输入 10 · 输出 2
+PASS parallel B replies while A streams
+REPLY HISTORY_OK
+[Token] 输入 10 · 输出 2
+PASS cancel A keeps B history
+MODEL active opencode/mimo-v2.6-flash-free
+TEST focused true true
+PASS native Ctrl+V image
+REPLY 8704
+[Token] 输入 1679 · 输出 6
+TEST expected=8704 model=opencode/mimo-v2.6-flash-free
+PASS blind OCR opencode/mimo-v2.6-flash-free 8704
+PASS blind OCR
+MODEL active lab/replay
+PASS isolated edit rejection fixture
+PASS IDEA native diff opened
+PASS file unchanged before decision
+REPLY [工具] edit
+
+[工具] edit
+
+[工具] edit
+
+[已取消]
+[Token] 输入 10 · 输出 2
+PASS denied OpenCode change preserved file
+MODEL active opencode/deepseek-v4.1-flash-free
+PASS real coding model selected
+PASS IDEA native diff opened
+PASS file unchanged before decision
+PASS reviewed exactly one expected timeout replacement
+PASS IDEA saved exactly expected patch
+
+Selected Actions output
+PASS original timeout reproduced
+PASS five timer checks at 8704
+PASS pre-fix test failed, post-fix compiled independently and passed

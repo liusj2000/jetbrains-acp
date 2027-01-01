@@ -1,5 +1,27 @@
 # AgentPort · OpenCode 2 ACP 测试报告
 
+## 0.4.3-legacy.1 · Windows 完整桌面与项目改码
+
+2027-01-01 · [Windows 桌面任务、12 个用例和截图](windows-desktop-0.4.3.md) · [Actions 53067589714](https://github.com/liusj2000/jetbrains-acp/actions/runs/53067589714) · [预发布版](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.3-legacy.1)
+
+四个测试任务和发布任务成功。修复 Ctrl+V 后，开发版和发布包各完成一次桌面任务。MiMo 从独立生成的两张图片读出 8704 和 4892，DeepSeek 经 OpenCode 发起 edit，IDEA 审查后写入 Radio.java。两次均先复现旧代码提前超时，再独立编译新代码并通过 5 个边界检查。
+
+| 运行环境 | 基础 | IDEA 平台测试 | CLI 2.4.2 | CLI 2.7.0 | 实际 IDEA 桌面 | 日志 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Windows Server 2025 / 2021.3 / JDK 11 | 37 | 未运行 | 53 | 53 | 未运行 | [摘要](test-logs/legacy431/windows-jdk11.txt) |
+| Windows Server 2025 / 2023.3 / JDK 17 | 37 | 未运行 | 53 | 53 | W01–W12 通过 | [摘要](test-logs/legacy431/windows-jdk17.txt) |
+| Ubuntu 24.04 / 2021.3 / JDK 11 | 37 | 3 | 53 | 53 | 未运行 | [摘要](test-logs/legacy431/ubuntu-jdk11.txt) |
+| Ubuntu 24.04 / 2023.3 / JDK 17 | 37 | 3 | 53 | 53 | 未运行 | [摘要](test-logs/legacy431/ubuntu-jdk17.txt) |
+
+CLI 列每组为 L 组 18 项、S 组 8 项、F 组 27 项，8 组累计 424 次检查。Ubuntu JDK 11 另通过发布规则 R01–R06 和日志校验 V01–V07。Windows 7 加指定 VxKex NEXT 的运行情况待实测。
+
+发布标签指向 `df7c80c6963ddb1c50a969ebb6838437eabe5562`。以下两份 GitHub 发布资产的 SHA-256 均与 Windows 受测候选包一致。按下列内容重建校验清单，SHA-256 与发布的 SHA256SUMS.txt 相同。
+
+```text
+88a5e8e1e1070ed989d8857cb879ddc7cd33918398650ec14023c88dbcb1fbd0  AgentPort-IDEA-2021.3-jdk11-0.4.3-legacy.1.zip
+e8996fa275adf258640ee5bd4721129327d0a2839749f7a2ffe1805721c75e4e  AgentPort-IDEA-2023.3-jdk17-0.4.3-legacy.1.zip
+```
+
 ## 0.4.2-legacy.1 · 会话、图片与文件
 
 2027-01-01。此前的 .5 未测试图片与附件发送。本次对每个运行系统、JDK 和 CLI 组合增加下列 27 项，保留 L 组 18 项及 S 组 8 项。代码见 [FeatureAcp](../src/legacyTest/java/com/agentport/jetbrains/FeatureAcp.java) 与 [本地模型端](../scripts/test_opencode.py)。
