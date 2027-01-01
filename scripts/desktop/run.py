@@ -101,9 +101,7 @@ if compile_test(3000) != 1:
 print("PASS original timeout reproduced")
 if level == "11":
     url = "https://download.jetbrains.com/idea/ideaIC-2021.3.win.zip"
-    sha = fetch(url+".sha256", "idea.sha256").read_text().strip().split()[0]
-    if len(sha) != 64:
-        raise ValueError("unexpected IDEA checksum")
+    sha = "5fa3d55f858d8d62a9d23c1395bcf576ecfd0411551dbaa140f6e702aac96d0b"
     ide_zip = fetch(url, "idea.zip", sha)
 else:
     url = "https://download.jetbrains.com/idea/ideaIC-2023.3.win.zip"
@@ -119,6 +117,8 @@ ide = next((root/"IDE").rglob("product-info.json")).parent
 print("IDE", ide, (ide/"build.txt").read_text(), "bundled JBR", (ide/"jbr").exists())
 if len(sys.argv) > 1:
     candidate=Path(sys.argv[1])
+    if f"-jdk{level}-" not in candidate.name:
+        raise ValueError("candidate differs from compiler")
     print("TEST candidate",candidate.name, hashlib.sha256(candidate.read_bytes()).hexdigest())
     with zipfile.ZipFile(candidate) as z:
         z.extractall(plugins)
@@ -161,7 +161,6 @@ if not runtime.exists():
     runtime = jdk / "java.exe"
 product = json.loads((ide/"product-info.json").read_text(encoding="utf-8-sig"))
 launch = next(x for x in product["launch"] if x["os"] == "Windows")
-print("IDE launch metadata",launch)
 vm = [arg.replace("%IDE_HOME%",str(ide)).replace("$IDE_HOME", str(ide)) for arg in launch.get("additionalJvmArguments", [])]
 vm = [arg for arg in vm if not arg.startswith("-Djava.system.class.loader=")]
 jars = launch.get("bootClassPathJarNames")

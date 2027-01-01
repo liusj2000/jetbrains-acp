@@ -51,19 +51,20 @@ jobs:
       - name: Run real Windows OpenCode 2.4.2 and 2.7.0 against the release ZIP
         shell: cmd
         run: python -X utf8 scripts/ci-windows.py ${{ matrix.java }}
-      - name: IDEA 2023.3 Windows desktop, free vision and Java regression
+      - name: Windows IDEA Community desktop, free vision and Java regression (JDK ${{ matrix.java }})
         if: >-
-          matrix.java == 17 && github.repository == 'liusj2000/jetbrains-acp' &&
-          github.event_name == 'push' && contains(github.event.head_commit.message, '[desktop]')
+          github.repository == 'liusj2000/jetbrains-acp' &&
+          (github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'push' && contains(github.event.head_commit.message, '[desktop]')))
         shell: pwsh
         run: |
           $zip = Get-ChildItem build/candidate/*.zip
-          if (@($zip).Count -ne 1) { throw "Need exactly one tested Java 17 ZIP" }
+          if (@($zip).Count -ne 1) { throw "Need exactly one tested plugin ZIP" }
           python -X utf8 -u scripts/desktop/run.py $zip.FullName
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.java == 17 && hashFiles('build/desktop-evidence/*') != ''
+        if: always() && hashFiles('build/desktop-evidence/*') != ''
         with:
-          name: idea233-release-desktop
+          name: idea-release-desktop-jdk${{ matrix.java }}
           path: build/desktop-evidence
           retention-days: 14
       - uses: actions/upload-artifact@v4
@@ -116,7 +117,8 @@ jobs:
     needs: [windows, linux]
     if: >-
       success() && github.repository == 'liusj2000/jetbrains-acp' &&
-      github.ref == 'refs/heads/2021' && github.event_name != 'pull_request'
+      github.ref == 'refs/heads/2021' && (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && contains(github.event.head_commit.message, '[desktop]')))
     permissions:
       contents: write
     runs-on: ubuntu-24.04
