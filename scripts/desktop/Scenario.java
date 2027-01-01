@@ -124,8 +124,14 @@ public final class Scenario implements StartupActivity.DumbAware {
             },null);
             return null;
         });
-        for (int attempt=0;attempt<8;attempt++) {
-            Point pt=edt(()->{Point loc=prompt().getLocationOnScreen();loc.translate(35,20);return loc;});
+        for (int attempt=0;attempt<18;attempt++) {
+            Point pt=edt(()->{
+                if(!prompt().isShowing() || prompt().getWidth()<40){window.activate(null);return null;}
+                try {
+                    Point loc=prompt().getLocationOnScreen();loc.translate(35,20);return loc;
+                } catch(IllegalComponentStateException pendingLayout) { return null; }
+            });
+            if(pt==null){Thread.sleep(500);continue;}
             robot.mouseMove(pt.x,pt.y);
             robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
             robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
@@ -159,6 +165,10 @@ public final class Scenario implements StartupActivity.DumbAware {
                 robot=new Robot();
                 robot.setAutoDelay(100);
                 activate();
+                until("Radio.java loaded",55,()->FileEditorManager.getInstance(project).getSelectedTextEditor()!=null);
+                Thread.sleep(2400);
+                edt(()->{window.activate(null);return null;});
+                until("composer layout",20,()->prompt().isShowing() && prompt().getWidth()>40);
                 connect();
                 shot("01-connected");
                 scenario();
