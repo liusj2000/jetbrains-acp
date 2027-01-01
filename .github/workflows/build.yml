@@ -112,9 +112,49 @@ jobs:
           path: build/jdk${{ matrix.java }}/distributions/*.zip
           if-no-files-found: error
 
+  linux_desktop:
+    needs: linux
+    if: github.repository == 'liusj2000/jetbrains-acp' && github.ref == 'refs/heads/2021' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[desktop]')))
+    name: Linux desktop JDK ${{ matrix.java }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [11, 17]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: tested-jdk${{ matrix.java }}
+          path: build/candidate
+      - name: Install a window manager and Chinese fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends openbox fonts-noto-cjk xvfb xauth
+      - name: Drive the full IDEA desktop and compile the reviewed Java change
+        run: |
+          xvfb-run -a -s "-screen 0 1440x1000x24" bash -ec '
+            openbox > "$RUNNER_TEMP/openbox.log" 2>&1 &
+            exec python3 -X utf8 -u scripts/desktop/run.py build/candidate/*.zip
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-desktop-jdk${{ matrix.java }}
+          path: build/desktop-evidence
+          retention-days: 14
+          if-no-files-found: warn
+
   release:
     name: Publish both tested archives
-    needs: [windows, linux]
+    needs: [windows, linux, linux_desktop]
     if: >-
       success() && github.repository == 'liusj2000/jetbrains-acp' &&
       github.ref == 'refs/heads/2021' && (github.event_name == 'workflow_dispatch' ||

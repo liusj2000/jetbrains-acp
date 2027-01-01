@@ -37,9 +37,9 @@ url="https://github.com/$repo"
 cat > notes.md <<EOF
 适用于本地 OpenCode 2 ACP。IDEA 2021.3 选 jdk11，2023.3 选 jdk17。用 Install Plugin from Disk 安装 ZIP。
 
-本次增加 IDEA 2021.3 社区版的 Windows 桌面验收，核对 IDE 实际 Java 版本。两个版本均验证 Ctrl+V 图片、文件、会话与并行标签，以及拒绝和确认差异写入。
+修复 Linux IDEA 2023.3 逐段还原后写入审查结果时出现的写入上下文错误。由 IDEA 调度权限请求，保留二次确认、连接检查与草稿校验。
 
-安装包在 Windows 与 Linux 上用 OpenCode 2.4.2 和 2.7.0 联测。常规回归使用本地模拟响应。Windows 上分别启动 IDEA Community 2021.3（Java 11）、2023.3（Java 17） 和 OpenCode 2.7.0，用真实视觉模型识别随机截图参数，用免费编程模型修改临时 Radio.java，并通过 IDEA 差异窗口写入和独立编译测试。Windows 7 SP1 和 VxKex NEXT 仍需实机验收。
+安装包在 Windows 与 Linux 上用 OpenCode 2.4.2 和 2.7.0 联测。常规回归使用本地模拟响应。Ubuntu 与 Windows 上分别启动 IDEA Community 2021.3（Java 11）、2023.3（Java 17） 和 OpenCode 2.7.0，用真实视觉模型识别随机截图参数，用免费编程模型修改临时 Radio.java，并通过 IDEA 差异窗口写入和独立编译测试。Windows 7 SP1 和 VxKex NEXT 仍需实机验收。
 
 [安装说明]($url/blob/$GITHUB_SHA/README.md) · [本次构建与测试日志]($url/actions/runs/$GITHUB_RUN_ID) · [桌面用例]($url/blob/$GITHUB_SHA/scripts/desktop/Scenario.java) · [最新测试档案]($url/blob/2021/docs/test-results.md)
 EOF

@@ -24,6 +24,7 @@ final class AgentPortPanel extends JPanel {
     }
 
     private final Reviewer reviewer;
+    private final Consumer<Runnable> permissionDispatcher;
     private final JButton review = new JButton("变更 (0)");
     private final java.util.Deque<ReviewChange> completed = new java.util.ArrayDeque<>();
     private final java.util.Queue<Runnable> permissions = new java.util.ArrayDeque<>();
@@ -82,8 +83,14 @@ final class AgentPortPanel extends JPanel {
     private AcpClient client;
 
     AgentPortPanel(String cwd, Supplier<String> currentFile, Reviewer reviewer) {
+        this(cwd, currentFile, reviewer, SwingUtilities::invokeLater);
+    }
+
+    AgentPortPanel(String cwd, Supplier<String> currentFile, Reviewer reviewer,
+                   Consumer<Runnable> permissionDispatcher) {
         super(new BorderLayout(4, 6));
         this.reviewer = reviewer;
+        this.permissionDispatcher = permissionDispatcher;
         this.cwd = cwd;
         this.currentFile = currentFile;
         setBorder(BorderFactory.createEmptyBorder(6, 6, 6, 6));
@@ -309,7 +316,8 @@ final class AgentPortPanel extends JPanel {
                 });
             }
             public void permission(JsonObject tool, List<String> kinds, List<String> labels, Consumer<Integer> reply) {
-                later(id, () -> {
+                permissionDispatcher.accept(() -> {
+                    if (id != generation || client == null || !client.isOpen()) return;
                     permissions.add(() -> {
                         activity.accept(" · 待确认");
                         int response = -1;

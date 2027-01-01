@@ -418,7 +418,7 @@ public final class Scenario implements StartupActivity.DumbAware {
             return null;
         });
         com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(changes,
-            com.intellij.openapi.application.ModalityState.nonModal());
+            com.intellij.openapi.application.ModalityState.NON_MODAL);
         changes.get(20,TimeUnit.SECONDS);
     }
 
@@ -468,23 +468,20 @@ public final class Scenario implements StartupActivity.DumbAware {
             log("PASS reviewed exactly one expected timeout replacement");
             return reviewed.getDocument();
         });
-        if(File.separatorChar=='/') {
-            clickDiff("还原此段");
-            until("restore hunk",8,()->doc.getText().trim().equals(old.trim()));
-            log("PASS restore hunk in preview");
-            clickDiff("采用此段");
-            until("reapply hunk",8,()->doc.getText().trim().equals(expected));
-            log("PASS reapply hunk in preview");
-            check(Files.readString(file).equals(old),"preview did not change source");
-            clickDiff("IDEA 写入并拒绝原请求");
-        } else edt(()->{ click(button("IDEA 写入并拒绝原请求"));return null; });
+        clickDiff("还原此段");
+        until("restore hunk",8,()->doc.getText().trim().equals(old.trim()));
+        log("PASS restore hunk in preview");
+        clickDiff("采用此段");
+        until("reapply hunk",8,()->doc.getText().trim().equals(expected));
+        log("PASS reapply hunk in preview");
+        check(Files.readString(file).equals(old),"preview did not change source");
+        clickDiff("IDEA 写入并拒绝原请求");
         until("verified confirmation",12,()->button("确认")!=null && visible(JTextArea.class,t->t.getText().contains("由 IDEA 写入")&&t.getText().contains("Radio.java"))!=null);
-        if(File.separatorChar=='/') clickDiff("确认");
-        else edt(()->{click(button("确认"));return null;});
+        clickDiff("确认");
         until("write through IDEA",25,()->diffDialog()==null && b("send").isEnabled());
         check(Files.readString(file).trim().equals(old.replace("TIMEOUT_MS = 1000","TIMEOUT_MS = "+digits).trim()),"IDEA saved exactly expected patch");
         shot("10-saved");
-        if(File.separatorChar=='/') verifyUndo(old,Files.readString(file));
+        verifyUndo(old,Files.readString(file));
     }
     void scenario() throws Exception {
         String digits=Integer.toString(ThreadLocalRandom.current().nextInt(3200,8900));
@@ -499,10 +496,8 @@ public final class Scenario implements StartupActivity.DumbAware {
         historyCases();
         parallel();
         fresh();
-        if(File.separatorChar=='/') {
-            preferencesAndQueue();
-            fresh();
-        }
+        preferencesAndQueue();
+        fresh();
         boolean recognized=false;
         String observed="";
         int attempt=0;

@@ -114,7 +114,8 @@ print("PASS original timeout reproduced")
 if not windows:
     version = {"11":"2021.3", "17":"2023.3"}[level]
     url = f"https://download.jetbrains.com/idea/ideaIC-{version}.tar.gz"
-    digest = fetch(url+".sha256","idea.sha256").read_text().strip().split()[0]
+    digest = {"11":"de44097f00f4f9c48cf5abc2fab58c6436a4345f00f83ae7a75734af177e3077",
+              "17":"822dae9284a9432e110ee36a217d1da508061bf1fc17e38fb59c6912a9c8aef7"}[level]
     archive = fetch(url,"idea.tar.gz",digest)
     (root/"IDE").mkdir()
     sp.run(["tar","-xzf",archive,"-C",root/"IDE","--strip-components=1"],check=True)
@@ -235,8 +236,7 @@ def provider(port):
                            "cost":{"input":0,"output":0},"limit":{"context":65536,"output":2048}}},
         "settings":{"apiKey":"local-only","baseURL":"http://127.0.0.1:%d/v1"%port}}
 providers={"lab":provider(lab.server_port)}
-if not windows:
-    providers["lab"]["models"]["second"] = dict(providers["lab"]["models"]["replay"], name="Second",
+providers["lab"]["models"]["second"] = dict(providers["lab"]["models"]["replay"], name="Second",
         variants=[{"id": k, "body":{"reasoning_effort":k}} for k in ("low","high")])
 providers["opencode"]={"models":{name:{"capabilities":{"input":["text","image"],"output":["text"]}}
                                       for name in ("mimo-v2.6-flash-free","nemotron-3.5-super-vl-free")}}
@@ -327,6 +327,9 @@ finally:
             lines=idea_log.read_text(encoding="utf-8",errors="replace").splitlines()
             print("\n".join(x[:350] for x in lines if any(k in x for k in ("ERROR","WARN","Radio QA","AgentPort","Exception")))[-3900:])
             print("\n".join(lines[-8:])[-1200:])
+            issue=next((i for i,l in enumerate(lines) if "Write-unsafe context!" in l), None)
+            if issue is not None:
+                print("\n".join(lines[issue:issue+27])[:3900])
         raise SystemExit("IDE scenario failed")
 
 idea_log = root/"log/idea.log"

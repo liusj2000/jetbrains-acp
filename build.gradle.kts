@@ -1,7 +1,7 @@
 plugins { java }
 
 group = "com.agentport"
-version = "0.4.3-legacy.2"
+version = "0.4.4-legacy.1"
 
 // Keep the upstream Kotlin sources for forward ports. Only the selected backport
 // is packaged here. Gradle's java plugin does not impose a minimum IDEA version.

@@ -1,17 +1,17 @@
 # AgentPort · OpenCode 2 ACP 兼容版
 
-[下载 0.4.3-legacy.2](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.3-legacy.2) · [双版本 Windows 桌面记录](docs/windows-desktop-0.4.3-legacy.2.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
+[下载 0.4.4-legacy.1](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.4-legacy.1) · [双版本 Windows 桌面记录](docs/windows-desktop-0.4.3-legacy.2.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
 
 本分支 `2021` 面向 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。插件使用 IDEA 自带的 Swing 和 Gson，直接启动本地 OpenCode 2，以 UTF-8 通过标准输入、标准输出交换 ACP JSON-RPC 消息。无需 JetBrains AI 订阅、JCEF 或交互式控制台。
 
 | IDEA 版本 | 平台构建号 | 编译目标 | 当前源代码构建文件名 |
 | --- | --- | --- | --- |
-| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.3-legacy.2.zip |
-| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.3-legacy.2.zip |
+| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.4-legacy.1.zip |
+| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.4-legacy.1.zip |
 
 两个包使用相同插件 ID。每套 IDEA 只安装对应的一个。插件运行使用 IDE 的运行时，编译时才需要完整 JDK。IDEA、其 JVM 和 OpenCode 需要事先能在该机器上启动。未在 Windows 7 实机上验证这两套组合。
 
-**0.4.3-legacy.2 验证范围**　Windows Server 2025 的两个 Community 版本均从截图识别参数，经 OpenCode 2.7.0 发起编辑，使用原生差异窗口写入，复编后各通过 5 个边界检查。真实 CLI 的批量联测使用本机模型替身，桌面读图与改码使用在线模型。目标环境另见 [Win7 实机验收单](docs/win7-acceptance.md)。
+**上一版 0.4.3-legacy.2 的 Windows 验证范围**　Windows Server 2025 的两个 Community 版本均从截图识别参数，经 OpenCode 2.7.0 发起编辑，使用原生差异窗口写入，复编后各通过 5 个边界检查。真实 CLI 的批量联测使用本机模型替身，桌面读图与改码使用在线模型。目标环境另见 [Win7 实机验收单](docs/win7-acceptance.md)。
 
 ## 安装和连接
 
@@ -34,9 +34,11 @@ certutil -hashfile KexSetup_Release_1.2.3.2463_20261227_2020.exe SHA256
 - **Ctrl+V** 在输入框粘贴截图或复制的文件。**附件…** 支持多选，显示缩略图或名称，点击 **移除** 可撤回。可以只发附件。**插入** 可引用编辑器选区、已打开文件的路径或指定文件路径。路径引用只添加文字，附件会发送内容。插件不会替你过滤文件内的密码等敏感信息。
 - 每条最多 8 个附件，单个 8 MiB，合计 12 MiB，文本单个 512 KiB。支持 PNG、JPEG、GIF、可由运行时 ImageIO 转换的图片、PDF、UTF-8 或带 BOM 的 UTF-16 文本及源码。图片不超过 1600 万像素，单边最多 16384。目录、符号链接和未知二进制请先转换。请选支持相应输入的模型。附件会随对话交给 OpenCode，可能进入模型服务和会话历史。
 
-## Windows 桌面验收
+## Windows 与 Linux 桌面验收
 
-0.4.3 修复了完整 IDEA 中 Ctrl+V 受全局粘贴动作影响的问题。快捷键仅在 AgentPort 输入框中注册。在 2021 分支手动运行 AgentPort compatibility 或推送提交消息带有 `[desktop]` 标记时，Windows JDK 11 和 17 任务会分别在原有联测后安装同一候选 ZIP，额外执行桌面回归。若桌面回归失败，发布会跳过。该任务只在一次性 Windows 托管机运行，使用合成项目和免费模型。请勿在真实项目上运行该测试驱动。
+0.4.4 修复了 Linux IDEA 2023.3 在还原和重新采用差异段后可能无法确认保存的问题。权限审查改由 IDEA 在非模态状态下调度。发布时，两套 Linux 和两套 Windows 桌面都必须用相应候选包复现旧值、识别图片、验证差异和重新编译。
+
+0.4.3 修复了完整 IDEA 中 Ctrl+V 受全局粘贴动作影响的问题。快捷键仅在 AgentPort 输入框中注册。在 2021 分支手动运行 AgentPort compatibility 或推送提交消息带有 `[desktop]` 标记时，Windows JDK 11 和 17 任务会分别在原有联测后安装同一候选 ZIP，额外执行桌面回归。若桌面回归失败，发布会跳过。桌面任务只在一次性托管机运行，使用合成项目和免费模型。请勿在真实项目上运行该测试驱动。
 
 ## 审查 OpenCode 的修改
 
@@ -90,7 +92,7 @@ gradlew.bat probeOpenCode -PtargetJava=17 "-Popencode=D:\Tools\OpenCode\opencode
 
 - Windows 托管运行器分别使用 Temurin 11 和 17 编译并执行协议与 CMD 启动测试。随后下载同次 Linux 任务生成的候选 ZIP，加载包内 JAR，运行 [Windows 联测脚本](scripts/ci-windows.py)。每版需通过真实 Windows x64 OpenCode 2.4.2 和 2.7.0 各 18 项 ACP、8 项基础面板、27 项新增功能检查，模型端使用回环地址模拟。Windows 托管运行器不代表 Windows 7。
 - Linux 分别用对应 SDK 和 JDK 构建，校验下载的 SDK 和两版 CLI。使用 ZIP 内的 JAR 测试 OpenCode 2.4.2、2.7.0，单独验证 IDEA 平台。每个 JDK 必须完整通过 37 项基础、3 项平台和两组各 53 项联测。[校验程序](scripts/verify-ci.py) 遇到缺项、跳过、版本错配或字节码不符会报错。
-- 发布需在 2021 分支手动触发主工作流，或在推送的最后一次提交信息中包含 `[desktop]`。仅四个任务都成功且分支仍指向该提交时可发布。其他推送和 PR 仅测试。发布任务只取同一次运行中经过联测的两份 ZIP，生成 SHA256SUMS.txt，创建指向该提交的 GitHub Pre-release。已有版本标签会跳过，不覆盖旧包。只有发布任务拥有 contents: write。
+- 发布需在 2021 分支手动触发主工作流，或在推送的最后一次提交信息中包含 `[desktop]`。仅六个任务都成功且分支仍指向该提交时可发布。其他推送和 PR 仅测试。发布任务只取同一次运行中经过联测的两份 ZIP，生成 SHA256SUMS.txt，创建指向该提交的 GitHub Pre-release。已有版本标签会跳过，不覆盖旧包。只有发布任务拥有 contents: write。
 - 升版时同步修改 build.gradle.kts、plugin.xml 和 build-local.cmd。测试记录以该次 Actions 日志为准。[各版本实测报告](docs/test-results.md) 记录本地测试与原校验值。工作流脚本见 [Linux 测试](scripts/ci-linux.sh) 和 [发布](scripts/publish-preview.sh)。
 
 ## 协议范围和验收

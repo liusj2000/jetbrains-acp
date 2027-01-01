@@ -1,5 +1,7 @@
 package com.agentport.jetbrains;
 
+import com.intellij.openapi.application.ApplicationManager;
+import com.intellij.openapi.application.ModalityState;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.CustomShortcutSet;
 import com.intellij.openapi.project.DumbAwareAction;
@@ -24,7 +26,12 @@ public final class AgentPortWindowFactory implements ToolWindowFactory {
             VirtualFile[] selected = FileEditorManager.getInstance(project).getSelectedFiles();
             return selected.length == 0 ? "" : selected[0].getPath();
         }, (batch, tool, kinds, active, log) ->
-                new ReviewDialog(project, batch, tool, kinds, active, log).review());
+                new ReviewDialog(project, batch, tool, kinds, active, log).review(),
+                // Enter the modal review from a write-safe IDEA context. A regular Swing
+                // callback can inherit a write-unsafe modality on recent IDE builds.
+                action -> ApplicationManager.getApplication().invokeLater(() -> {
+                    if (!project.isDisposed()) action.run();
+                }, ModalityState.NON_MODAL));
         // IDEA dispatches its own paste action before the Swing key map.
         // Bind only this composer, preserving the editor's shortcuts elsewhere.
         new DumbAwareAction("Paste into AgentPort") {
