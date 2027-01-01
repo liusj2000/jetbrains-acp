@@ -1,13 +1,13 @@
 # AgentPort · OpenCode 2 ACP 兼容版
 
-[下载 0.4.2-legacy.1](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.2-legacy.1) · [已测试的 .3 版安装包与 SHA-256](releases/v0.4.1-legacy.3/README.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
+[下载 0.4.3-legacy.1](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.3-legacy.1) · [已测试的 .3 版安装包与 SHA-256](releases/v0.4.1-legacy.3/README.md) · [设计说明](docs/design.md) · [问题与措施](docs/issues.md) · [测试用例与实测结果](docs/test-results.md)
 
 本分支 `2021` 面向 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。插件使用 IDEA 自带的 Swing 和 Gson，直接启动本地 OpenCode 2，以 UTF-8 通过标准输入、标准输出交换 ACP JSON-RPC 消息。无需 JetBrains AI 订阅、JCEF 或交互式控制台。
 
 | IDEA 版本 | 平台构建号 | 编译目标 | 当前源代码构建文件名 |
 | --- | --- | --- | --- |
-| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.2-legacy.1.zip |
-| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.2-legacy.1.zip |
+| 2021.3.x | 213.* | Java 11，class 55 | AgentPort-IDEA-2021.3-jdk11-0.4.3-legacy.1.zip |
+| 2023.3.x | 233.* | Java 17，class 61 | AgentPort-IDEA-2023.3-jdk17-0.4.3-legacy.1.zip |
 
 两个包使用相同插件 ID。每套 IDEA 只安装对应的一个。插件运行使用 IDE 的运行时，编译时才需要完整 JDK。IDEA、其 JVM 和 OpenCode 需要事先能在该机器上启动。未在 Windows 7 实机上验证这两套组合。
 
@@ -31,6 +31,10 @@ certutil -hashfile KexSetup_Release_1.2.3.2463_20261227_2020.exe SHA256
 - **模型 / 模式 / 思考深度** 直接使用 OpenCode 返回的列表，包括 Build、Plan 及模型实际提供的档位。未提供时显示不可用。若看不到期望的档位，请检查所选模型在 OpenCode 中的 [variants 配置](https://github.com/anomalyco/opencode/blob/v2.7.0/services/site/src/docs/content/models.mdx)。输入单个 `/` 或用 **插入** 选择命令。斜杠命令前不会自动加文件路径。
 - **Ctrl+V** 在输入框粘贴截图或复制的文件。**附件…** 支持多选，显示缩略图或名称，点击 **移除** 可撤回。可以只发附件。**插入** 可引用编辑器选区、已打开文件的路径或指定文件路径。路径引用只添加文字，附件会发送内容。插件不会替你过滤文件内的密码等敏感信息。
 - 每条最多 8 个附件，单个 8 MiB，合计 12 MiB，文本单个 512 KiB。支持 PNG、JPEG、GIF、可由运行时 ImageIO 转换的图片、PDF、UTF-8 或带 BOM 的 UTF-16 文本及源码。图片不超过 1600 万像素，单边最多 16384。目录、符号链接和未知二进制请先转换。请选支持相应输入的模型。附件会随对话交给 OpenCode，可能进入模型服务和会话历史。
+
+## Windows 桌面验收
+
+0.4.3 修复了完整 IDEA 中 Ctrl+V 受全局粘贴动作影响的问题。快捷键仅在 AgentPort 输入框中注册。推送提交消息带有 [desktop] 标记时，Windows JDK 17 任务会在原有联测后安装同一候选 ZIP，额外执行桌面回归。若桌面回归失败，发布会跳过。该任务只在一次性 Windows 托管机运行，使用合成项目和免费模型。请勿在真实项目上运行该测试驱动。
 
 ## 审查 OpenCode 的修改
 

@@ -88,7 +88,7 @@ final class AcpClient implements AutoCloseable {
     CompletableFuture<JsonObject> start(Path cwd) {
         // No IDE filesystem/terminal capabilities. OpenCode operates its own tools.
         JsonObject hello = obj("protocolVersion", 1, "clientCapabilities", obj(),
-                "clientInfo", obj("name", "AgentPort", "version", "0.4.2"));
+                "clientInfo", obj("name", "AgentPort", "version", "0.4.3"));
         return request("initialize", hello).thenCompose(result -> {
             if (!"1".equals(str(result, "protocolVersion")))
                 throw new IllegalStateException("Unsupported ACP protocol version");
