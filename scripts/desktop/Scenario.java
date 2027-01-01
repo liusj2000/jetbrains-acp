@@ -161,6 +161,11 @@ public final class Scenario implements StartupActivity.DumbAware {
         Thread worker=new Thread(()->{
             String result="FAIL";
             try {
+                String build = com.intellij.openapi.application.ApplicationInfo.getInstance().getBuild().asString();
+                log("IDE runtime " + build + " Java " + Runtime.version() + " " + System.getProperty("java.vendor"));
+                check(build.startsWith("IC-"+System.getenv("RADIO_BUILD")+".") &&
+                    Integer.toString(Runtime.version().feature()).equals(System.getenv("RADIO_JAVA")),
+                    "expected Community Edition and IDE Java runtime");
                 log("IDE project opened "+p.getName()+" "+Toolkit.getDefaultToolkit().getScreenSize());
                 robot=new Robot();
                 robot.setAutoDelay(100);
@@ -178,7 +183,7 @@ public final class Scenario implements StartupActivity.DumbAware {
                 try {
                     if(panel!=null) {String h=edt(this::history);log(h.substring(Math.max(0,h.length()-950)));}
                     log(edt(()->java.util.Arrays.stream(Window.getWindows()).filter(Window::isShowing)
-                        .map(w->w instanceof Dialog ? ((Dialog)w).getTitle() : w.getClass().getSimpleName()).toList().toString()));
+                        .map(w->w instanceof Dialog ? ((Dialog)w).getTitle() : w.getClass().getSimpleName()).collect(java.util.stream.Collectors.toList()).toString()));
                     if(frame!=null) shot("failure");
                 } catch(Throwable ignored) {}
             } finally {
@@ -335,7 +340,7 @@ public final class Scenario implements StartupActivity.DumbAware {
         List<?> ids=edt(()->(List<?>)f("modelIds"));
         int index=ids.indexOf(model);
         if(index<0) {
-            log("MODEL unavailable "+model+"; free options "+ids.stream().filter(m->m.toString().endsWith("free")).limit(16).toList());
+            log("MODEL unavailable "+model+"; free options "+ids.stream().filter(m->m.toString().endsWith("free")).limit(16).collect(java.util.stream.Collectors.toList()));
             return false;
         }
         edt(()->{((JComboBox<?>)f("models")).setSelectedIndex(index);return null;});
@@ -345,7 +350,10 @@ public final class Scenario implements StartupActivity.DumbAware {
         return model.equals(current);
     }
     static Dialog diffDialog() {
-        for(Window w:Window.getWindows()) if(w instanceof Dialog d && d.isShowing() && d.getTitle()!=null && d.getTitle().contains("写入前审查"))return d;
+        for(Window w:Window.getWindows()) if(w instanceof Dialog && w.isShowing()) {
+            Dialog d=(Dialog)w;
+            if(d.getTitle()!=null && d.getTitle().contains("写入前审查")) return d;
+        }
         return null;
     }
     void review(boolean accept, String digits) throws Exception {

@@ -26,6 +26,10 @@ home = root / "profile"
 for path in (project / ".idea", config / "options", plugins, home / "oc", home / "Desktop", home / "Documents"):
     path.mkdir(parents=True)
 jdk = Path(os.environ["JAVA_HOME"]) / "bin"
+java = sp.check_output([jdk/"javac.exe", "-version"], stderr=sp.STDOUT, text=True).strip()
+print("TEST compiler", java)
+level = java.split()[1].split(".")[0]
+build = {"11":"213", "17":"233"}[level]
 print("HOST", sys.getwindowsversion(), "Java", jdk)
 
 def fetch(url, name, sha=None):
@@ -95,13 +99,20 @@ def compile_test(ms):
 if compile_test(3000) != 1:
     raise RuntimeError("expected regression not reproduced")
 print("PASS original timeout reproduced")
-url = "https://download.jetbrains.com/idea/ideaIC-2023.3.win.zip"
-try:
-    sha = "2cae225b26a5d1f44b1c5c5ba0fbeb3703ae57eac867389017e1fc34c169be74"
-    ide_zip = fetch(url,"idea.zip",sha)
-except sp.CalledProcessError:
-    ide_zip = fetch("https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/idea/ideaIC/2023.3/ideaIC-2023.3.zip",
-                    "idea.zip","eb9993202e137a3cbea81fcd42235ed5519055ab1aa58c3b0b724fb68c22f6d3")
+if level == "11":
+    url = "https://download.jetbrains.com/idea/ideaIC-2021.3.win.zip"
+    sha = fetch(url+".sha256", "idea.sha256").read_text().strip().split()[0]
+    if len(sha) != 64:
+        raise ValueError("unexpected IDEA checksum")
+    ide_zip = fetch(url, "idea.zip", sha)
+else:
+    url = "https://download.jetbrains.com/idea/ideaIC-2023.3.win.zip"
+    try:
+        sha = "2cae225b26a5d1f44b1c5c5ba0fbeb3703ae57eac867389017e1fc34c169be74"
+        ide_zip = fetch(url,"idea.zip",sha)
+    except sp.CalledProcessError:
+        ide_zip = fetch("https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/idea/ideaIC/2023.3/ideaIC-2023.3.zip",
+                        "idea.zip","eb9993202e137a3cbea81fcd42235ed5519055ab1aa58c3b0b724fb68c22f6d3")
 with zipfile.ZipFile(ide_zip) as z:
     z.extractall(root/"IDE")
 ide = next((root/"IDE").rglob("product-info.json")).parent
@@ -116,19 +127,19 @@ else:
     meta = compiled / "META-INF"
     meta.mkdir(parents=True)
     src = Path("src/main/resources")
-    (meta / "plugin.xml").write_text((src/"META-INF/plugin.xml").read_text().replace("@BUILD@", "233"))
+    (meta / "plugin.xml").write_text((src/"META-INF/plugin.xml").read_text().replace("@BUILD@", build))
     shutil.copytree(src/"icons", compiled/"icons")
     jar = plugins/"AgentPort/lib/development.jar"
     jar.parent.mkdir(parents=True)
-    sp.run([jdk/"javac.exe","--release","17","-encoding","UTF-8","-proc:none","-cp",str(ide/"lib/*"),
+    sp.run([jdk/"javac.exe","--release",level,"-encoding","UTF-8","-proc:none","-cp",str(ide/"lib/*"),
             "-d",compiled,*Path("src/legacy/java").rglob("*.java")],check=True)
     sp.run([jdk/"jar.exe","cf",jar,"-C",compiled,"."],check=True)
     print("TEST compiled development sources for Windows")
 classes = root / "classes"
 (classes/"META-INF").mkdir(parents=True)
-(classes/"META-INF/plugin.xml").write_text('''<idea-plugin>
+(classes/"META-INF/plugin.xml").write_text(f'''<idea-plugin>
 <id>dev.agentport.scenario</id><name>Radio QA</name><version>1.0</version><vendor>Tests</vendor>
-<idea-version since-build="233" until-build="233.*"/>
+<idea-version since-build="{build}" until-build="{build}.*"/>
 <depends>com.intellij.modules.platform</depends><depends>com.agentport.jetbrains-acp</depends>
 <extensions defaultExtensionNs="com.intellij"><postStartupActivity implementation="qa.Scenario"/></extensions>
 </idea-plugin>''')
@@ -137,7 +148,7 @@ driver.parent.mkdir(parents=True)
 sp.run([jdk/"javac.exe","-proc:none","-encoding","UTF-8","-cp",str(ide/"lib/*"),"-d",classes,scripts/"Scenario.java"],check=True)
 sp.run([jdk/"jar.exe","cf",driver,"-C",classes,"."], check=True)
 (config/"options"/"other.xml").write_text('<application><component name="GeneralSettings"><option name="showTipsOnStartup" value="false" /></component></application>')
-env.update(RADIO_EXE=str(oc), RADIO_PROJECT=str(project), RADIO_EVIDENCE=str(out))
+env.update(RADIO_BUILD=build, RADIO_JAVA=level, RADIO_EXE=str(oc), RADIO_PROJECT=str(project), RADIO_EVIDENCE=str(out))
 # JetBrains intellij-ui-test-robot IdeLauncher defaults, only for this disposable UI test.
 opts = ["-Djb.privacy.policy.text=<!--999.999-->", "-Didea.config.path="+config.as_posix(), "-Didea.system.path="+(root/"system").as_posix(),
         "-Didea.plugins.path="+plugins.as_posix(), "-Didea.log.path="+(root/"log").as_posix(),
@@ -150,9 +161,13 @@ if not runtime.exists():
     runtime = jdk / "java.exe"
 product = json.loads((ide/"product-info.json").read_text(encoding="utf-8-sig"))
 launch = next(x for x in product["launch"] if x["os"] == "Windows")
-vm = [arg.replace("%IDE_HOME%",str(ide)).replace("$IDE_HOME", str(ide)) for arg in launch["additionalJvmArguments"]]
+print("IDE launch metadata",launch)
+vm = [arg.replace("%IDE_HOME%",str(ide)).replace("$IDE_HOME", str(ide)) for arg in launch.get("additionalJvmArguments", [])]
 vm = [arg for arg in vm if not arg.startswith("-Djava.system.class.loader=")]
-cp = os.pathsep.join(str(ide/"lib"/x) for x in launch["bootClassPathJarNames"])
+jars = launch.get("bootClassPathJarNames")
+cp = os.pathsep.join(str(ide/"lib"/x) for x in jars) if jars else str(ide/"lib/*")
+if level == "11":
+    vm.extend(["-Didea.platform.prefix=Idea", "-Didea.paths.selector=IdeaIC2021.3"])
 
 import threading
 from test_opencode import Model, ThreadingHTTPServer
