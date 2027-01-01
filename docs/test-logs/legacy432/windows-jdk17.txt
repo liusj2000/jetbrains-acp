@@ -1,0 +1,173 @@
+https://github.com/liusj2000/jetbrains-acp/actions/runs/53069055002/job/164332664218
+12ce639ae6455079765fbec2b5a12c663e7ff9e0
+Selected log lines
+HOST OS=Microsoft Windows Server 2025 Datacenter 10.0.26100.34034 64-bit Image=win25-vs2026/20261213.340.1
+HOST CPU=INTEL(R) XEON(R) PLATINUM 8573C vCPU=4 RAM_GiB=15.99
+HOST Workspace=D:
+HOST Volume=C: Size_GiB=149.89 Free_GiB=27.59
+HOST Volume=D: Size_GiB=150 Free_GiB=146.99
+PASS D01 2 text snapshots, CRLF normalized, new file marked
+PASS D02 4 malformed/unsafe snapshots skipped
+PASS D03 3 blocks, all accepted
+PASS D04 middle deletion rejected
+PASS D05 all changes restored
+PASS D06 only deletion applied
+PASS D07 no-op has 0 blocks
+PASS D08 empty file and final newline preserved
+PASS D09 bounded LCS fallback
+PASS D10 1000 deterministic old/new round trips, seed 213233
+PASS P01 allow_once selected by kind
+PASS P02 modified draft cannot approve original
+PASS P03 reject_once or cancel
+PASS P04 no permanent approval
+PASS M01 second file stale, zero writes
+PASS M02 second write failed, first document restored
+PASS M03 duplicate path rejected before any additional write
+PASS M04 partial selection and manual draft applied to two memory documents
+PASS G01 UTF-8 BOM/CRLF validated, disk untouched
+PASS G02 存在未�?存的编辑，请先处�?�并�?新审查
+PASS G03 文件�?�读
+PASS G04 编辑器内容已�?�化，�?�止覆盖
+PASS G05 结果过大�?�?�空字符或无法按原编�?�?存
+PASS G06 �?盘文件已�?�化，请刷新�?��?新审查
+PASS G07 completed snapshot checked against new text
+PASS G08 文件�?在项目内
+PASS G09 �?止通过版本库目录或符�?�链接写入
+PASS G10 �?支�?网络路径或数�?��?
+PASS G11 新增�?删除或清空�?�能预览
+PASS G12 新增�?删除或清空�?�能预览
+PASS G13 目标�?是项目内的现有普通文件
+PASS G14 �?止通过版本库目录或符�?�链接写入
+PASS A01 command resolution, absolute override, shell guards
+PASS A02 handshake, UTF-8, stderr, model, session isolation, permissions, cancel, cleanup
+PASS A03 ACP diff preview rejected and completed update received
+PASS A04 timeout, exit, v1 and JSON-RPC error
+PASS A05 headless Swing panel initialized and disconnected
+BUILD SUCCESSFUL in 1m 34s
+Candidate SHA256 e977ae6217cb830d5993ff15fe379b99d22b08041421c14e9907be0bec50a13f
+PASS L01 OpenCode 2.4.2 initialize + session/new
+PASS L02 model presets [test/first, test/second]
+PASS L03 UTF-8 reply 你好，电台 🌊
+PASS L04 two turns in same session
+PASS L05 session/set_config_option test/second + provider check
+PASS L06 invalid model rejected, previous model usable
+PASS L07 read tool returned temporary file
+PASS L08a rejected prompt stopReason=cancelled
+PASS L08 edit diff + reject_once left file unchanged
+PASS L09 allow_once changed only fixture
+PASS L10 completed diff matches before and after
+PASS L15 new file diff cancelled, no file created
+PASS L16 local draft persisted, rejected original 5000 not replayed
+PASS L11 cancel during stream
+PASS L12 prompt after cancellation
+PASS L17 local draft stable after further turns
+PASS L13 ACP process closed
+PASS L14 fresh process + new session
+PASS S01 connected and models visible
+PASS S02 UTF-8 rendered in panel
+PASS S03 combo box changed provider model
+PASS S04 tool title and result rendered
+PASS S05 review callback refused original
+PASS S06 allow once and open completed change
+PASS S07 stop restored input
+PASS S08 disconnect restored controls
+PASS F01 system clipboard text
+PASS F02 image paste, preview, preserve draft
+PASS F03 Swing multi-file chooser Chinese name, no parent path
+PASS F04 remove one attachment
+PASS F05 binary, directory, oversize refused and UTF-16 BOM
+PASS F06 invalid batch kept original queue
+PASS F07 OpenCode capabilities
+PASS F08 no draft leakage to another session
+PASS F09 provider got two PNGs, text and PDF bytes via OpenCode
+PASS F10 no duplicated attachments on next turn
+PASS F11 advertised slash commands
+PASS F12 mode switched to plan
+PASS F13 provider received model second and high reasoning effort
+PASS F14 new session isolated
+PASS F15 load user and assistant history
+PASS F16 per-session model and effort restored
+PASS F17 continue restored session
+PASS F18 fork and replay
+PASS F19 delete disposable fork, retain source
+PASS F20 history survived OpenCode process restart
+PASS F21 queued follow-up ran after reply
+PASS F22 withdrawn follow-up stayed in editor
+PASS F23 attachment-only turn
+PASS F24 reject too many files
+PASS F25 paste file list
+PASS F26 preserve unsent draft on cancel
+PASS F27 preserve unsent draft on disconnect
+PASS L01 OpenCode 2.7.0 initialize + session/new
+PASS L02 model presets [test/first, test/second]
+PASS L03 UTF-8 reply 你好，电台 🌊
+PASS L04 two turns in same session
+PASS L05 session/set_config_option test/second + provider check
+PASS L06 invalid model rejected, previous model usable
+PASS L07 read tool returned temporary file
+PASS L08a rejected prompt stopReason=cancelled
+PASS L08 edit diff + reject_once left file unchanged
+PASS L09 allow_once changed only fixture
+PASS L10 completed diff matches before and after
+PASS L15 new file diff cancelled, no file created
+PASS L16 local draft persisted, rejected original 5000 not replayed
+PASS L11 cancel during stream
+PASS L12 prompt after cancellation
+PASS L17 local draft stable after further turns
+PASS L13 ACP process closed
+PASS L14 fresh process + new session
+PASS S01 connected and models visible
+PASS S02 UTF-8 rendered in panel
+PASS S03 combo box changed provider model
+PASS S04 tool title and result rendered
+PASS S05 review callback refused original
+PASS S06 allow once and open completed change
+PASS S07 stop restored input
+PASS S08 disconnect restored controls
+PASS F01 system clipboard text
+PASS F02 image paste, preview, preserve draft
+PASS F03 Swing multi-file chooser Chinese name, no parent path
+PASS F04 remove one attachment
+PASS F05 binary, directory, oversize refused and UTF-16 BOM
+PASS F06 invalid batch kept original queue
+PASS F07 OpenCode capabilities
+PASS F08 no draft leakage to another session
+PASS F09 provider got two PNGs, text and PDF bytes via OpenCode
+PASS F10 no duplicated attachments on next turn
+PASS F11 advertised slash commands
+PASS F12 mode switched to plan
+PASS F13 provider received model second and high reasoning effort
+PASS F14 new session isolated
+PASS F15 load user and assistant history
+PASS F16 per-session model and effort restored
+PASS F17 continue restored session
+PASS F18 fork and replay
+PASS F19 delete disposable fork, retain source
+PASS F20 history survived OpenCode process restart
+PASS F21 queued follow-up ran after reply
+PASS F22 withdrawn follow-up stayed in editor
+PASS F23 attachment-only turn
+PASS F24 reject too many files
+PASS F25 paste file list
+PASS F26 preserve unsent draft on cancel
+PASS F27 preserve unsent draft on disconnect
+build\evidence\windows-jdk17\2.4.2-core.log 18 checks verified
+build\evidence\windows-jdk17\2.4.2-panel.log 8 checks verified
+build\evidence\windows-jdk17\2.4.2-features.log 27 checks verified
+build\evidence\windows-jdk17\2.7.0-core.log 18 checks verified
+build\evidence\windows-jdk17\2.7.0-panel.log 8 checks verified
+build\evidence\windows-jdk17\2.7.0-features.log 27 checks verified
+TEST compiler javac 17.0.21.1
+PASS original timeout reproduced
+SHA256 idea.zip 2cae225b26a5d1f44b1c5c5ba0fbeb3703ae57eac867389017e1fc34c169be74
+IDE D:\a\_temp\radio-tag2sizs\IDE IC-233.11799.241 bundled JBR True
+TEST candidate AgentPort-IDEA-2023.3-jdk17-0.4.3-legacy.2.zip e977ae6217cb830d5993ff15fe379b99d22b08041421c14e9907be0bec50a13f
+IDE runtime IC-233.11799.241 Java 17.0.9+7-b1087.7 JetBrains s.r.o.
+MODEL active lab/replay
+MODEL active opencode/mimo-v2.6-flash-free
+TEST expected=8814 model=opencode/mimo-v2.6-flash-free
+PASS blind OCR opencode/mimo-v2.6-flash-free 8814
+MODEL active lab/replay
+MODEL active opencode/deepseek-v4.1-flash-free
+PASS five timer checks at 8814
+PASS pre-fix test failed, post-fix compiled independently and passed

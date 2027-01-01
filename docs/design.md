@@ -3,11 +3,13 @@
 | 项目 | 约定 |
 | --- | --- |
 | 维护分支 | [2021](https://github.com/liusj2000/jetbrains-acp/tree/2021)，起点 [8742472](https://github.com/liusj2000/jetbrains-acp/commit/874247279b6bf5a8abb17002f02f03832e3a831f) |
-| 版本 | 0.4.3-legacy.1，2027-01-01 |
+| 版本 | 0.4.3-legacy.2，2027-01-01 |
 | 目标环境 | Windows 7 SP1 x64，VxKex NEXT [KexSetup_Release_1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020) |
 | 上层应用 | IntelliJ IDEA 2021.3.x 和 2023.3.x，使用各自的运行时 |
 | 协议基线 | OpenCode 2，[v2.7.0 服务实现](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/service.ts)，ACP protocolVersion 1 |
 | 相关文件 | [安装与编译](../README.md) · [问题、措施与实测边界](issues.md) |
+
+本文按 [12ce639](https://github.com/liusj2000/jetbrains-acp/commit/12ce639ae6455079765fbec2b5a12c663e7ff9e0) 核对。插件版本带有打包后缀，ACP 的 clientInfo.version 为 0.4.3，protocolVersion 为 1，目标程序为 OpenCode 2.x。这四个版本字段各有含义。IDEA 的 Java 版本与项目所配置的 SDK 也应分别记录。[本次实测](test-results.md) 按模拟对端、真实 CLI、平台组件、完整 IDE 和目标机器分层列出。
 
 ## 1. 设计目标与取舍
 
@@ -45,6 +47,7 @@ flowchart TD
 | [AgentCommand](../src/legacy/java/com/agentport/jetbrains/AgentCommand.java) | 解析绝对路径和 PATH，将当前项目设为工作目录，创建独立的标准输入、输出和错误管道。 |
 | [AcpClient](../src/legacy/java/com/agentport/jetbrains/AcpClient.java) | 管理一个进程、一个活动会话和多个在途请求。通过请求 ID 匹配响应、通过会话 ID 过滤通知。 |
 | [OpenCodeProbe](../src/legacy/java/com/agentport/jetbrains/OpenCodeProbe.java) | 使用相同的启动器和协议实现，只建立会话并报告 Agent 和模型数量。无需打开 IDE，依赖 IDEA lib 中的 Gson。 |
+| [AttachmentBar](../src/legacy/java/com/agentport/jetbrains/AttachmentBar.java) 和 [Attachment](../src/legacy/java/com/agentport/jetbrains/Attachment.java) | 选择、粘贴、缩略图和内容快照。最多 8 项，每项不超过 8 MiB，文本不超过 512 KiB，合计不超过 12 MiB。 |
 | [ProtocolCheck](../src/legacyTest/java/com/agentport/jetbrains/ProtocolCheck.java) | 在独立 JVM 中模拟协议对端，通过真实进程管道验证通信。测试类不进入插件发行包。 |
 
 ## 3. 连接和会话流程
@@ -83,7 +86,7 @@ sequenceDiagram
 每条消息占一行，使用 UTF-8，文本内部的换行由 JSON 编码。协议和进程诊断分别从 stdout 与 stderr 读取。以下示例省略换行符，ID 仅用于说明。
 
 ```json
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"AgentPort","version":"0.4.2"}}}
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"AgentPort","version":"0.4.3"}}}
 ```
 
 ```json
@@ -98,6 +101,9 @@ sequenceDiagram
 | --- | --- |
 | initialize | 要求协议版本 1。如果 agentInfo 明确报告 OpenCode 1.x，则终止并提示选择 2.x。没有有效版本信息时，用户仍需用 --version 核实。 |
 | session/new | 项目根目录必须有效，返回非空 sessionId 后进入就绪状态。项目路径缺失时拒绝在用户主目录启动。 |
+| session/list、session/load | 列表按标准化 cwd 过滤，使用游标翻页。load 发出前先切换通知目标，失败恢复先前 ID。历史工具事件只回放，不能直接作为新变更保存。 |
+| session/fork、session/delete | 分叉获得新 ID 后再 load。客户端禁止删除当前会话，面板二次确认其他会话的删除。 |
+| session/prompt | 先提交文本块，再提交已选择的附件。服务端返回 end_turn 后才记录成功使用的图片或嵌入上下文能力。这不能证明模型理解了内容。 |
 | session/update | 处理 agent_message_chunk、agent_thought_chunk、tool_call、tool_call_update 和 config_option_update。未知通知忽略。 |
 | session/request_permission | 保留原始请求 ID 和 optionId，默认取消，关闭窗口也取消。未知会话不会获准。未实现的方法返回 -32601。 |
 | session/set_config_option | 根据 [OpenCode 模型选项](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/cli/src/acp/config-option.ts) 发送 configId 和 value。兼容旧 models 字段及 session/set_model。 |
@@ -105,8 +111,8 @@ sequenceDiagram
 
 ## 4. 线程、超时和资源
 
-- Swing 事件线程只操作控件。进程创建在后台进行。stdout 读取、stderr 排空和串行写入各用独立线程，避免写入交错或错误管道阻塞。模态权限对话框通过事件线程展示。
-- 初始化、新会话和模型设置每个请求有 45 秒超时。模型推理没有固定的总时限。检查程序最多等待两次握手共 95 秒。启动失败、解析异常、对端关闭管道时解除挂起的请求。
+- Swing 事件线程更新控件并处理差异审查，确认时还会同步校验目标和保存文档。进程创建在后台进行。stdout 读取、stderr 排空和串行写入各用独立线程，避免写入交错或错误管道阻塞。模态权限对话框通过事件线程展示。
+- 面板构造客户端时为除 session/prompt 外的请求设置 45 秒超时。模型推理没有固定的总时限。检查程序最多等待两次握手共 95 秒。启动失败、解析异常、对端关闭管道时解除挂起的请求。
 - 同一面板一次只发送一个 prompt。清屏只清本地文本。断开和项目释放时结束进程及可识别的后代进程，并忽略旧连接返回的数据。进程树清理依赖运行时和操作系统支持，批处理启动的后代需实机检查。
 - 插件只保留最近 2048 个 stderr 字符供诊断。聊天记录保存在面板内存，长会话可用清屏减少显示开销。关闭后 OpenCode 自身的会话持久化由其配置决定。
 
@@ -144,12 +150,12 @@ flowchart TD
 
 ### 接口与数据流
 
-- [ReviewChange](../src/legacy/java/com/agentport/jetbrains/ReviewChange.java) 提取 toolCall.content 或已完成的 tool_call_update.content 中的 diff。解析 path、oldText 和 newText。缺少原文按新增预览处理，结果为空可能代表删除，均禁止插件自行创建或删除。单个快照限制为前后合计 1,048,576 个 UTF-16 单元，单次请求最多 64 个且合计不超过 4,194,304 单元。超限记录跳过并禁用整次授权。
+- [ReviewChange](../src/legacy/java/com/agentport/jetbrains/ReviewChange.java) 提取 toolCall.content 或状态为 completed 的 tool_call.content、tool_call_update.content 中的 diff。解析 path、oldText 和 newText。缺少原文按新增预览处理，结果为空可能代表删除，均禁止插件自行创建或删除。单个快照限制为前后合计 1,048,576 个 UTF-16 单元，单次请求最多 64 个且合计不超过 4,194,304 单元。超限记录跳过并禁用整次授权。
 - [LineEdits](../src/legacy/java/com/agentport/jetbrains/LineEdits.java) 按保留换行符的行计算最长公共子序列。相邻修改合为一个块，块使用原文偏移，勾选状态由 BitSet 保存。去除公共前后缀后，比较区域超过一百万个单元时退化成一个可手改的大块。总换行数超过四万也使用整篇草稿。
 - [ReviewDialog](../src/legacy/java/com/agentport/jetbrains/ReviewDialog.java) 使用 IDEA DialogWrapper、DiffManager.createRequestPanel 和 DiffContentFactory.createEditable。右侧是临时 Document，确认前不会绑定真实文件。原文只读。可切换文件、核对完整工具请求、定位原文行。手工编辑后重新按原始分段生成会提示，防止静默丢失草稿。
 - 事前使用 oldText 作为基线，事后使用 newText。IDEA 写入要求文件位于项目内，禁止 .git、符号链接、网络路径和数据流。比较原编码解码后的磁盘文本与 Document，处理 BOM 及换行。文件脏、只读、过大、无法保存为原编码或内容变化时阻止写入。
-- [ReviewTransaction](../src/legacy/java/com/agentport/jetbrains/ReviewTransaction.java) 在同一 WriteCommandAction 中先校验全部目标，再批量改动。替换中断时尽量恢复刚改的文档。保存由 FileDocumentManager 逐个执行，磁盘保存失败需检查未保存的编辑器，不能保证多文件磁盘事务。已写入 IDEA 的操作可通过编辑器撤销。
-- 确认后若由 IDEA 写入，向 ACP 返回 reject_once，选项缺失时取消。OpenCode 2.4.2 和 2.7.0 实测会在拒绝编辑时返回 cancelled。拒绝工具调用不意味着 IDEA 的写入也回滚。只有原样采用才允许让 Agent 自己执行。无 diff 的请求仍显示通用权限窗口。
+- [ReviewTransaction](../src/legacy/java/com/agentport/jetbrains/ReviewTransaction.java) 在同一 WriteCommandAction 中先校验全部目标，再批量改动。替换中断时尽量恢复刚改的文档。保存由 FileDocumentManager 逐个执行，磁盘保存失败需检查未保存的编辑器，不能保证多文件磁盘事务。IDE 写操作进入撤销栈。回滚只尝试恢复仍等于本批次替换结果的文档，避免覆盖其他新修改。
+- 确认后若由 IDEA 写入，向 ACP 返回 reject_once，选项缺失时取消。OpenCode 2.4.2 和 2.7.0 实测会在拒绝编辑时返回 cancelled。拒绝工具调用不意味着 IDEA 的写入也回滚。只有原样采用才允许让 Agent 自己执行。没有可解析差异且没有被跳过的 diff 时使用普通权限窗口，列出对端提供的选项。结构化审查只提供单次允许或拒绝，不把这一限制外推到普通权限窗口。
 - 面板串行处理权限请求。完成的差异最多保留 16 个，清屏后清除。调用窗口失效时不再批准请求。操作系统或其他进程在最后一次检查后仍可能写入同一个文件，本设计不提供跨进程锁。
 
 [测试用例与结果](test-results.md) 覆盖协议、文件保护、模型切换、取消、真实 CLI、Swing 事件以及 IDEA 平台。
@@ -176,6 +182,12 @@ flowchart TD
 
 IDEA 按键分派早于 Swing 的组件键位映射。在聊天输入框上注册局部 DumbAwareAction 和 Ctrl+V 快捷键，沿用输入框的粘贴分流，不修改 IDE 全局键位。测试通过系统剪贴板放入图片，实际聚焦输入框后使用 Robot 发送组合键，检查缩略图与下游请求。
 
-[Windows 桌面用例](windows-desktop-0.4.3.md)借助独立的测试插件观察 IDEA 工具窗口和原生差异编辑器。它安装在一次性配置目录中，未打入发布包。普通矩阵通过本地服务核验真实 CLI 发出的请求。带 `[desktop]` 的 2021 分支发布提交在 Windows JDK 17 任务内另行安装同一候选 ZIP，使用合成图片、临时项目和免费模型验证读图与修改。
+[Windows 桌面用例](windows-desktop-0.4.3.md)借助独立的测试插件观察 IDEA 工具窗口和原生差异编辑器。它安装在一次性配置目录中，未打入发布包。普通矩阵通过本地服务核验真实 CLI 发出的请求。带 `[desktop]` 的 2021 分支发布提交及手动触发的主工作流在两台 Windows 运行器上分别安装对应的候选 ZIP，使用合成图片、临时项目和免费模型验证读图与修改。
 
 测试在用户界面执行两条审查路径。拒绝时要求磁盘内容不变。批准时先核对唯一目标文件与差异编辑器全文，再由 IDEA 写入并拒绝原始工具请求，防止第二次写入。测试驱动在 IDE 退出后重新比对源码，只编译与预期变更一致的样例。自动确认仅存在于隔离的测试驱动，正常安装仍由用户决定。
+
+### 双版本桌面运行方式
+
+[run.py](../scripts/desktop/run.py) 根据 javac 主版本选择已固定 SHA-256 的 Community ZIP。213 的 product-info.json 未列出启动 JAR 和额外 JVM 参数，运行器使用发行版 lib 目录、Idea 前缀与独立配置路径。233 延用发行版启动元数据。[Scenario.java](../scripts/desktop/Scenario.java) 在 IDE 进程内读取 ApplicationInfo 和 Runtime.version，实际 IC 构建号与运行时主版本必须同时匹配。
+
+[主工作流](../.github/workflows/build.yml) 在 2021 分支手动运行或推送最后一次提交带 `[desktop]` 时启动双桌面验收。两份 ZIP 经 Linux 构建后交给对应的 Windows 任务。每个任务先校验 ZIP 和 CLI，再运行真实桌面。发布任务仅消费同轮产物，检查分支头和现有标签。常规推送只回归，PR 不发布。独立开发工作流运行源码构建的 Java 11 桌面，不能代替发布包验收。

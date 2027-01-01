@@ -1,5 +1,43 @@
 # AgentPort · OpenCode 2 ACP 测试报告
 
+## 0.4.3-legacy.2 · 当前发布验收
+
+2027-01-01 · [受测提交 12ce639](https://github.com/liusj2000/jetbrains-acp/commit/12ce639ae6455079765fbec2b5a12c663e7ff9e0) · [发布工作流](https://github.com/liusj2000/jetbrains-acp/actions/runs/53069055002) · [桌面证据和前后源码](windows-desktop-0.4.3-legacy.2.md) · [Win7 单独验收](win7-acceptance.md)
+
+按以下层次判断证据。编号沿用后文各版原始用例。不同环境执行同一用例按执行次数统计。
+
+| 层次与入口 | 用例和通过判据 | 验证边界 |
+| --- | --- | --- |
+| 逻辑及临时文件 · [ReviewCheck](../src/legacyTest/java/com/agentport/jetbrains/ReviewCheck.java) | D01–10 验证快照、增删改、空行、末尾换行和大输入退化。P01–04 验证单次授权和草稿保护。G01–14 验证路径、编码、磁盘与编辑器冲突。M01–04 验证预检、重复路径、失败回滚和选择性提交 | 32 项。内存回滚无法证明多文件落盘原子性 |
+| 模拟 ACP · [ProtocolCheck](../src/legacyTest/java/com/agentport/jetbrains/ProtocolCheck.java) | A01–05 检查启动命令、独立进程通信、会话与权限、超时退出、Swing 初始化 | 5 项，与前行合计 37。进程管道真实，对端为测试程序 |
+| 平台 · [PlatformCheck](../src/platformTest/java/com/agentport/jetbrains/PlatformCheck.java) | I01 可编辑草稿与原文隔离，I02 写命令后 UndoManager 还原，I03 工厂把面板挂入 ContentManager | Ubuntu 无界面平台测试。I03 的 ToolWindow 使用代理对象，未模拟实际键盘撤销 |
+| 真实 CLI · [LiveAcp](../src/legacyTest/java/com/agentport/jetbrains/LiveAcp.java) | L01–17 含 L08a，核对握手、UTF-8、多轮、模型、读取、拒绝与放行、完成差异、取消、重连和防重放 | 每版 CLI 18 项。L16 的 2000 是测试代码写入的本地草稿 |
+| Swing 面板 · [PanelAcp](../src/legacyTest/java/com/agentport/jetbrains/PanelAcp.java) | S01–08 验证连接、流式输出、切换模型、工具、拒绝、允许、停止与断开 | 每版 CLI 8 项，审查决定由回调提供 |
+| 系统剪贴板与会话 · [FeatureAcp](../src/legacyTest/java/com/agentport/jetbrains/FeatureAcp.java) | F01–27 覆盖下方 0.4.2 表。F13 需要接收端同时观察到模型 second 和 reasoning_effort=high，F16 需恢复两项 | 每版 CLI 27 项。验证参数传递，不评价模型思考质量 |
+| 完整 IDEA · [Scenario](../scripts/desktop/Scenario.java) | W01–12 用真实 IDE 进程、原生差异窗口、系统 Ctrl+V 与独立编译器验证临时项目 | 模型与桌面实测见[专页](windows-desktop-0.4.3-legacy.2.md)。目标系统 Win7 另记 K01–13 |
+
+L、S、F 使用 [test_opencode.py](../scripts/test_opencode.py) 在 127.0.0.1 提供确定性 SSE 响应。协议、进程、工具和临时文件操作由实际程序执行。只有桌面记录中标明的读图与编码步骤使用在线模型。
+
+| 运行环境与目标包 | 基础 | 平台 | OpenCode 2.4.2 | OpenCode 2.7.0 | 该次发布工作流日志 |
+| --- | --- | --- | --- | --- | --- |
+| Ubuntu 24.04，213 / JDK 11 | 37 | 3 | 53 | 53 | [摘要](test-logs/legacy432/ubuntu-jdk11.txt) |
+| Ubuntu 24.04，233 / JDK 17 | 37 | 3 | 53 | 53 | [摘要](test-logs/legacy432/ubuntu-jdk17.txt) |
+| Windows Server 2025，213 / JDK 11 | 37 | 未执行 | 53 | 53 | [摘要](test-logs/legacy432/windows-jdk11.txt) |
+| Windows Server 2025，233 / JDK 17 | 37 | 未执行 | 53 | 53 | [摘要](test-logs/legacy432/windows-jdk17.txt) |
+
+四组基础检查共 148 次。真实 OpenCode 的 L、S、F 在两个操作系统、两套目标包、两个 CLI 版本共 8 组执行，合计 424 次。另有 6 次平台检查和 13 项发布、日志保护测试。每份日志是选取的原始行，首行指向对应任务。两份 ZIP 由同次 Linux 构建提供，Windows 任务再核对哈希与实际安装文件。[verify-ci.py](../scripts/verify-ci.py) 检查日志、插件描述符及字节码版本。
+
+[预发布版](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.3-legacy.2) 的标签与受测提交一致。两份发布资产的 SHA-256 均匹配 Candidate SHA256 和桌面步骤的 TEST candidate。按以下内容重建清单得到的 SHA-256 也与 [SHA256SUMS.txt](https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.3-legacy.2/SHA256SUMS.txt) 一致。
+
+```text
+152c541385f40f18c2333abc6d7bf1eabcd0ad724948cb22217e4f124aaa1b4f  AgentPort-IDEA-2021.3-jdk11-0.4.3-legacy.2.zip
+e977ae6217cb830d5993ff15fe379b99d22b08041421c14e9907be0bec50a13f  AgentPort-IDEA-2023.3-jdk17-0.4.3-legacy.2.zip
+```
+
+## 历史版本存档
+
+以下“当前”“未测”“待验收”均指各节标题中的原始版本。旧日志和哈希不能用于校验新包。Win7 的当前用例改用 K 前缀，以区别旧表与桌面 W 组。
+
 ## 0.4.3-legacy.1 · Windows 完整桌面与项目改码
 
 2027-01-01 · [Windows 桌面任务、12 个用例和截图](windows-desktop-0.4.3.md) · [Actions 53067589714](https://github.com/liusj2000/jetbrains-acp/actions/runs/53067589714) · [预发布版](https://github.com/liusj2000/jetbrains-acp/releases/tag/v0.4.3-legacy.1)
@@ -277,7 +315,7 @@ bash scripts/test_platform.sh "$V" "$IDEA_HOME"
 
 ## 7. Windows 7 实机验收单
 
-限定 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。当前测试机是 Linux，以下各项未执行。使用一次性项目，配置 edit 询问且禁止额外命令。记录 IDEA Build、运行时、OpenCode 版本、模型、时间和脱敏的异常摘要。
+限定 Windows 7 SP1 x64 和 [VxKex NEXT 1.2.3.2463_20261227_2020](https://github.com/liusj2000/VxKex-NEXT/releases/tag/KexSetup_Release_1.2.3.2463_20261227_2020)。该次 0.4.1-legacy.3 测试机为 Linux，以下各项未执行。使用一次性项目，配置 edit 询问且禁止额外命令。记录 IDEA Build、运行时、OpenCode 版本、模型、时间和脱敏的异常摘要。
 
 | 编号 | 场景及判据 | 213 | 233 |
 | --- | --- | --- | --- |
