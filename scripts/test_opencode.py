@@ -1,6 +1,7 @@
 """Real OpenCode ACP smoke tests using a loopback-only deterministic SSE model.
 Usage: python scripts/test_opencode.py JAVA_EXE OPENCODE_EXE CLASSPATH [core|panel|features]
 """
+from contextlib import contextmanager
 import base64
 import json
 import struct
@@ -101,11 +102,29 @@ class Model(BaseHTTPRequestHandler):
             pass
 
 
+@contextmanager
+def fixture_directory():
+    folder = tempfile.TemporaryDirectory(prefix="agentport-")
+    try:
+        yield folder.name
+    finally:
+        # Windows can briefly keep a Bun runtime DLL mapped after process exit.
+        # Never suppress persistent errors or retry outside this test directory.
+        for attempt in range(6):
+            try:
+                folder.cleanup()
+                break
+            except PermissionError as exc:
+                if os.name != "nt" or getattr(exc, "winerror", None) not in (5, 32) or attempt == 5:
+                    raise
+                time.sleep(0.2 * (attempt + 1))
+
+
 def main(java, opencode, classpath, mode="core", log=None):
     test = {"core": "LiveAcp", "panel": "PanelAcp", "features": "FeatureAcp"}[mode]
     java, opencode = str(Path(java).resolve()), str(Path(opencode).resolve())
     cp = os.pathsep.join(os.path.abspath(part) for part in classpath.split(os.pathsep))
-    with tempfile.TemporaryDirectory(prefix="agentport-") as directory, ThreadingHTTPServer(("127.0.0.1", 0), Model) as http:
+    with fixture_directory() as directory, ThreadingHTTPServer(("127.0.0.1", 0), Model) as http:
         root = Path(directory)
         cwd = root / "中文 project"
         config = root / "config"

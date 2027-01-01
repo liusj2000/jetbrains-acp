@@ -129,11 +129,19 @@ public final class LiveAcp implements AcpClient.Listener {
             throw e;
         }
         expect("L13", p.waitFor(10, TimeUnit.SECONDS), "ACP process closed");
-        try (AcpClient second = new AcpClient(AgentCommand.builder(exe, cwd).start(), this, 30)) {
+        Process restarted = AgentCommand.builder(exe, cwd).start();
+        try (AcpClient second = new AcpClient(restarted, this, 30)) {
             JsonObject next = second.start(cwd).get(60, TimeUnit.SECONDS);
             expect("L14", !sessionId.equals(str(next, "sessionId")) && ask(second, "ACP_CASE_RESUME").contains("RESUMED"),
                     "fresh process + new session");
         }
+        // close() dispatches cleanup to a daemon. Keep the test JVM alive until
+        // the second CLI exits so Windows can release its mapped runtime DLL.
+        if (!restarted.waitFor(10, TimeUnit.SECONDS)) {
+            restarted.destroyForcibly();
+            throw new AssertionError("restarted ACP process did not exit");
+        }
+        System.out.println("Reconnected ACP process exited");
     }
     public static void main(String[] args) throws Exception { new LiveAcp().run(args[0]); }
 }
