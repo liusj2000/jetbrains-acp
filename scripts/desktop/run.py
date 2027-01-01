@@ -70,7 +70,7 @@ except sp.TimeoutExpired:
 
 # A Java console program and its independent checks. No build scripts from the model.
 source = 'public class Radio {\n    static final int TIMEOUT_MS = 1000;\n    static boolean expired(int elapsed) { return elapsed >= TIMEOUT_MS; }\n}\n'
-(project / "Radio.java").write_text(source, encoding="utf-8")
+(project / "Radio.java").write_bytes(source.encode("utf-8"))
 (project / ".idea" / "misc.xml").write_text('<project version="4"/>')
 def compile_test(ms):
     work = root / "validation"

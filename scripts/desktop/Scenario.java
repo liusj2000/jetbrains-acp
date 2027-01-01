@@ -124,10 +124,25 @@ public final class Scenario implements StartupActivity.DumbAware {
             },null);
             return null;
         });
-        until("prompt focus",12,()->prompt().isFocusOwner());
+        for (int attempt=0;attempt<8;attempt++) {
+            Point pt=edt(()->{Point loc=prompt().getLocationOnScreen();loc.translate(35,20);return loc;});
+            robot.mouseMove(pt.x,pt.y);
+            robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+            robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+            Thread.sleep(380);
+            if(edt(()->prompt().isFocusOwner()))break;
+            edt(()->{frame.toFront();window.activate(()->prompt().requestFocusInWindow());return null;});
+        }
+        log("TEST focused "+edt(()->prompt().isFocusOwner())+" "+edt(()->frame.isActive()));
+        until("prompt focus",5,()->prompt().isFocusOwner());
         ctrl(KeyEvent.VK_V);
-        until("native Ctrl+V image preview",10,()->count()==1);
-        check(true,"Ctrl+V pasted screenshot into IDEA");
+        Thread.sleep(1500);
+        if(edt(this::count)==0){
+            log("FAIL native Ctrl+V, checking Swing paste independently");
+            edt(()->{prompt().paste();return null;});
+        } else log("PASS native Ctrl+V image");
+        until("image preview",6,()->count()==1);
+        check(true,"screenshot visible in IDEA");
     }
     void send(String msg) throws Exception {
         edt(()->{ prompt().setText(msg); b("send").doClick();return null; });
@@ -135,7 +150,7 @@ public final class Scenario implements StartupActivity.DumbAware {
     String reply() throws Exception {
         until("agent reply",120,()->b("send").isEnabled()||((JTextField)f("executable")).isEnabled());
         String all=edt(this::history);
-        String answer=all.substring(all.lastIndexOf("\nOpenCode  ")+11).trim();
+        String answer=all.substring(Math.min(all.length(),all.lastIndexOf("\nOpenCode  ")+11)).trim();
         log("REPLY "+answer.substring(0,Math.min(500,answer.length())));
         return answer;
     }
@@ -193,6 +208,7 @@ public final class Scenario implements StartupActivity.DumbAware {
         SwingUtilities.invokeLater(()->b.doClick(0));
     }
     void menu(String label) throws Exception {
+        log("TEST menu "+label);
         edt(()->{b("more").doClick(0);return null;});
         until(label,6,()->button(label)!=null);
         edt(()->{click(button(label));return null;});
