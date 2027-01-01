@@ -279,6 +279,8 @@ final class AgentPortPanel extends JPanel {
         idle();
     }
 
+    JTextArea composer() { return prompt; }
+
     String executablePath() { return executable.getText(); }
 
     void openParallel(String path) {

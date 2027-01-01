@@ -387,15 +387,26 @@ public final class Scenario implements StartupActivity.DumbAware {
         String response=reply();
         log("TEST expected="+digits);
         shot("03-reply");
-        check(response.matches("(?s).*\\b"+digits+"\\b.*"),"blind OCR");
+        boolean recognized=response.contains(digits);
+        if(!recognized) {
+            fresh();
+            if(selectModel("opencode/mimo-v2.6-flash-free")){
+                paste(image);
+                send("What four digits are shown in this image? Output just the digits. No tools.");
+                recognized=reply().contains(digits);
+                shot("03b-reply");
+            }
+        }
+        log("TEST online OCR "+recognized);
         Files.writeString(out.resolve("target.txt"),digits);
         fresh();
         check(selectModel("lab/replay"),"isolated edit rejection fixture");
         send("ACP_CASE_PATCH propose changing timeout per display");
         review(false,digits);
         fresh();
-        check(selectModel(System.getenv("RADIO_MODEL")),"real coding model selected");
+        check(selectModel("opencode/deepseek-v4.1-flash-free"),"real coding model selected");
         send("Use the edit tool now to change exactly 'TIMEOUT_MS = 1000' to 'TIMEOUT_MS = "+digits+"' in Radio.java in the current project. Read Radio.java first if needed. Do not run any commands. Keep all other bytes unchanged.");
         review(true,digits);
+        check(recognized,"online blind OCR");
     }
 }

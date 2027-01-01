@@ -95,12 +95,6 @@ def compile_test(ms):
 if compile_test(3000) != 1:
     raise RuntimeError("expected regression not reproduced")
 print("PASS original timeout reproduced")
-plugin = "AgentPort-IDEA-2023.3-jdk17-0.4.2-legacy.1.zip"
-archive = fetch("https://github.com/liusj2000/jetbrains-acp/releases/download/v0.4.2-legacy.1/"+plugin,
-                plugin,"174a8b210d67e3a17c0e1c391e7274fcc38f0c563028e77b678632667e73362b")
-with zipfile.ZipFile(archive) as z:
-    z.extractall(plugins)
-
 url = "https://download.jetbrains.com/idea/ideaIC-2023.3.win.zip"
 try:
     sha = "2cae225b26a5d1f44b1c5c5ba0fbeb3703ae57eac867389017e1fc34c169be74"
@@ -112,6 +106,24 @@ with zipfile.ZipFile(ide_zip) as z:
     z.extractall(root/"IDE")
 ide = next((root/"IDE").rglob("product-info.json")).parent
 print("IDE", ide, (ide/"build.txt").read_text(), "bundled JBR", (ide/"jbr").exists())
+if len(sys.argv) > 1:
+    candidate=Path(sys.argv[1])
+    print("TEST candidate",candidate.name, hashlib.sha256(candidate.read_bytes()).hexdigest())
+    with zipfile.ZipFile(candidate) as z:
+        z.extractall(plugins)
+else:
+    compiled = root / "development"
+    meta = compiled / "META-INF"
+    meta.mkdir(parents=True)
+    src = Path("src/main/resources")
+    (meta / "plugin.xml").write_text((src/"META-INF/plugin.xml").read_text().replace("@BUILD@", "233"))
+    shutil.copytree(src/"icons", compiled/"icons")
+    jar = plugins/"AgentPort/lib/development.jar"
+    jar.parent.mkdir(parents=True)
+    sp.run([jdk/"javac.exe","--release","17","-encoding","UTF-8","-proc:none","-cp",str(ide/"lib/*"),
+            "-d",compiled,*Path("src/legacy/java").rglob("*.java")],check=True)
+    sp.run([jdk/"jar.exe","cf",jar,"-C",compiled,"."],check=True)
+    print("TEST compiled development sources for Windows")
 classes = root / "classes"
 (classes/"META-INF").mkdir(parents=True)
 (classes/"META-INF/plugin.xml").write_text('''<idea-plugin>
@@ -186,6 +198,7 @@ def provider(port):
                            "cost":{"input":0,"output":0},"limit":{"context":65536,"output":2048}}},
         "settings":{"apiKey":"local-only","baseURL":"http://127.0.0.1:%d/v1"%port}}
 providers={"lab":provider(lab.server_port)}
+providers["opencode"]={"models":{"nemotron-3.5-super-vl-free":{"capabilities":{"input":["text","image"],"output":["text"]}}}}
 configure("lab/replay",providers)
 env["RADIO_MODEL"]=zen
 

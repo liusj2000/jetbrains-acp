@@ -21,7 +21,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Test the published ZIP on a disposable Windows desktop
+      - name: Test the development build on a disposable Windows desktop
         run: python -X utf8 -u scripts/desktop/run.py
       - uses: actions/upload-artifact@v4
         if: always()

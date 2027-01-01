@@ -1,5 +1,11 @@
 package com.agentport.jetbrains;
 
+import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.actionSystem.CustomShortcutSet;
+import com.intellij.openapi.project.DumbAwareAction;
+import javax.swing.KeyStroke;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
@@ -19,6 +25,14 @@ public final class AgentPortWindowFactory implements ToolWindowFactory {
             return selected.length == 0 ? "" : selected[0].getPath();
         }, (batch, tool, kinds, active, log) ->
                 new ReviewDialog(project, batch, tool, kinds, active, log).review());
+        // IDEA dispatches its own paste action before the Swing key map.
+        // Bind only this composer, preserving the editor's shortcuts elsewhere.
+        new DumbAwareAction("Paste into AgentPort") {
+            @Override public void actionPerformed(AnActionEvent event) {
+                if (panel.composer().isEditable()) panel.composer().paste();
+            }
+        }.registerCustomShortcutSet(new CustomShortcutSet(
+                KeyStroke.getKeyStroke(KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK)), panel.composer());
         panel.editorActions(() -> {
             com.intellij.openapi.editor.Editor editor = FileEditorManager.getInstance(project).getSelectedTextEditor();
             if (editor == null) return "";
