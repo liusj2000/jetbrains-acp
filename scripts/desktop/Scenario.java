@@ -136,19 +136,14 @@ public final class Scenario implements StartupActivity.DumbAware {
         log("TEST focused "+edt(()->prompt().isFocusOwner())+" "+edt(()->frame.isActive()));
         until("prompt focus",5,()->prompt().isFocusOwner());
         ctrl(KeyEvent.VK_V);
-        Thread.sleep(1500);
-        if(edt(this::count)==0){
-            log("FAIL native Ctrl+V, checking Swing paste independently");
-            edt(()->{prompt().paste();return null;});
-        } else log("PASS native Ctrl+V image");
-        until("image preview",6,()->count()==1);
-        check(true,"screenshot visible in IDEA");
+        until("native Ctrl+V image preview",8,()->count()==1);
+        check(true,"native Ctrl+V image");
     }
     void send(String msg) throws Exception {
         edt(()->{ prompt().setText(msg); b("send").doClick();return null; });
     }
     String reply() throws Exception {
-        until("agent reply",120,()->b("send").isEnabled()||((JTextField)f("executable")).isEnabled());
+        until("agent reply",155,()->b("send").isEnabled()||((JTextField)f("executable")).isEnabled());
         String all=edt(this::history);
         String answer=all.substring(Math.min(all.length(),all.lastIndexOf("\nOpenCode  ")+11)).trim();
         log("REPLY "+answer.substring(0,Math.min(500,answer.length())));
@@ -211,7 +206,7 @@ public final class Scenario implements StartupActivity.DumbAware {
         log("TEST menu "+label);
         edt(()->{b("more").doClick(0);return null;});
         until(label,6,()->button(label)!=null);
-        edt(()->{click(button(label));return null;});
+        edt(()->{AbstractButton item=button(label); MenuSelectionManager.defaultManager().clearSelectedPath();click(item);return null;});
     }
     String id() {return (String)field(f("client"),"session");}
     List<?> ids() { return (List<?>)f("sessionIds"); }
@@ -222,7 +217,15 @@ public final class Scenario implements StartupActivity.DumbAware {
     }
     void fresh() throws Exception {
         String old = edt(this::id);
-        edt(()->{b("create").doClick();return null;});
+        edt(()->{
+            if(count()>0) {
+                log("TEST clearing retained test draft after failed provider call");
+                if(!history().contains("请求失败")) throw new AssertionError("unexpected pending attachments");
+                while(count()>0) find((Component)f("attachments"),JButton.class,x->"移除".equals(x.getText())).doClick(0);
+                prompt().setText("");
+            }
+            b("create").doClick();return null;
+        });
         until("new session",30,()->b("send").isEnabled()&&!old.equals(id()));
     }
     static JOptionPane option() {return visible(JOptionPane.class, p->true);}
@@ -380,33 +383,39 @@ public final class Scenario implements StartupActivity.DumbAware {
         historyCases();
         parallel();
         fresh();
-        check(selectModel(System.getenv("RADIO_MODEL")),"real vision model selected");
-        paste(image);
-        shot("02-clipboard");
-        send("Read the timeout value from this screenshot. Reply with the four digits only. Do not call tools.");
-        String response=reply();
-        log("TEST expected="+digits);
-        shot("03-reply");
-        boolean recognized=response.contains(digits);
-        if(!recognized) {
-            fresh();
-            if(selectModel("opencode/mimo-v2.6-flash-free")){
-                paste(image);
-                send("What four digits are shown in this image? Output just the digits. No tools.");
-                recognized=reply().contains(digits);
-                shot("03b-reply");
+        boolean recognized=false;
+        String observed="";
+        int attempt=0;
+        for(String model : List.of("opencode/mimo-v2.6-flash-free",System.getenv("RADIO_MODEL"),"cpu/qwen3-vl")){
+            if(attempt++>0) fresh();
+            if(model.startsWith("cpu/")){
+                until("local vision fallback",170,()->Files.exists(out.resolve("cpu-ready.txt"))||Files.exists(out.resolve("cpu-failed.txt")));
+                if(!Files.exists(out.resolve("cpu-ready.txt")))break;
+            }
+            if(!selectModel(model))continue;
+            paste(image);
+            shot("02-clipboard-"+attempt);
+            send("What four digits are shown on this image? Respond with exactly four digits, no explanation. Do not call any tools.");
+            String answer=reply().split("\\[Token\\]")[0].trim();
+            log("TEST expected="+digits+" model="+model);
+            shot("03-reply-"+attempt);
+            if(answer.matches("[0-9]{4}")&&answer.equals(digits)){
+                recognized=true;
+                observed=answer;
+                log("PASS blind OCR "+model+" "+answer);
+                break;
             }
         }
-        log("TEST online OCR "+recognized);
-        Files.writeString(out.resolve("target.txt"),digits);
+        check(recognized,"blind OCR");
+        Files.writeString(out.resolve("target.txt"),observed);
         fresh();
         check(selectModel("lab/replay"),"isolated edit rejection fixture");
         send("ACP_CASE_PATCH propose changing timeout per display");
         review(false,digits);
         fresh();
         check(selectModel("opencode/deepseek-v4.1-flash-free"),"real coding model selected");
-        send("Use the edit tool now to change exactly 'TIMEOUT_MS = 1000' to 'TIMEOUT_MS = "+digits+"' in Radio.java in the current project. Read Radio.java first if needed. Do not run any commands. Keep all other bytes unchanged.");
+        send("Use the edit tool now to change exactly 'TIMEOUT_MS = 1000' to 'TIMEOUT_MS = "+observed+"' in Radio.java in the current project. Read Radio.java first if needed. Do not run any commands. Keep all other bytes unchanged.");
         review(true,digits);
-        check(recognized,"online blind OCR");
+
     }
 }

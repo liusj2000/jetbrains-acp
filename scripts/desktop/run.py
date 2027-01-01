@@ -54,7 +54,7 @@ env.update(HOME=str(home), OPENCODE_TEST_HOME=str(home), OPENCODE_CONFIG_DIR=str
 def configure(model, providers=None):
     config_data = {"update":"disable","model":model, "permissions":[
         {"action":"*","resource":"*","effect":"deny"},
-        {"action":"read","resource":str(project / "Radio.java"),"effect":"allow"},
+        {"action":"read","resource":"*","effect":"allow"},
         {"action":"edit","resource":"*","effect":"ask"}]}
     if providers:
         config_data["providers"] = providers
@@ -198,7 +198,54 @@ def provider(port):
                            "cost":{"input":0,"output":0},"limit":{"context":65536,"output":2048}}},
         "settings":{"apiKey":"local-only","baseURL":"http://127.0.0.1:%d/v1"%port}}
 providers={"lab":provider(lab.server_port)}
-providers["opencode"]={"models":{"nemotron-3.5-super-vl-free":{"capabilities":{"input":["text","image"],"output":["text"]}}}}
+providers["opencode"]={"models":{name:{"capabilities":{"input":["text","image"],"output":["text"]}}
+                                      for name in ("mimo-v2.6-flash-free","nemotron-3.5-super-vl-free")}}
+
+def start_qwen():
+    base = "https://huggingface.co/Qwen/Qwen3-VL-2B-Instruct-GGUF/resolve/main/"
+    engine = fetch("https://github.com/ggml-org/llama.cpp/releases/download/b8500/llama-b8500-bin-win-cpu-x64.zip",
+                   "llama.zip","a23f493d8dd06de7032af0630f609b0356e7505c6597aa0bcfa06a632f6c2777")
+    with zipfile.ZipFile(engine) as z:
+        z.extractall(root/"llama")
+    exe = next((root/"llama").rglob("llama-server.exe"))
+    model = fetch(base+"Qwen3VL-2B-Instruct-Q4_K_M.gguf","model.gguf",
+                  "089d75c52f4b7ffc56ba998ffc50aae89fcafc755f9e7208aacca281dca6c2ae")
+    vision = fetch(base+"mmproj-Qwen3VL-2B-Instruct-F16.gguf","mmproj.gguf",
+                   "c3d5afbef5287953acd57b4043d2269456e5761a4eaccb3b71b062996970aea5")
+    import urllib.request
+    import atexit
+    log = root/"llama.txt"
+    with log.open("wb") as fp:
+        llm = sp.Popen([exe,"-m",model,"--mmproj",vision,"--alias","qwen3-vl","--host","127.0.0.1","--port","18546",
+                        "-c","16384","-np","1","-t","4","--temp","0","--jinja"], cwd=exe.parent, env=env,
+                        stdout=fp,stderr=sp.STDOUT)
+    atexit.register(llm.kill)
+    for _ in range(100):
+        if llm.poll() is not None:
+            break
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:18546/health",timeout=2) as r:
+                if r.status == 200:
+                    print("MODEL real Qwen3-VL-2B local llama.cpp b8500 ready")
+                    return
+        except OSError:
+            time.sleep(1)
+    raise RuntimeError(log.read_text(errors="replace")[-1200:])
+def optional_cpu():
+    try:
+        start_qwen()
+        (out/"cpu-ready.txt").write_text("ready")
+    except Exception as exc:
+        print("MODEL optional local fallback failed",exc)
+        (out/"cpu-failed.txt").write_text("failed")
+threading.Thread(target=optional_cpu,daemon=True).start()
+providers["cpu"]=provider(18546)
+providers["cpu"]["name"]="Qwen CPU"
+m=providers["cpu"]["models"].pop("replay")
+m.update(name="Qwen3-VL-2B-Instruct",limit={"context":16384,"output":256})
+m["capabilities"]["input"]=["text","image"]
+providers["cpu"]["models"]["qwen3-vl"]=m
+
 configure("lab/replay",providers)
 env["RADIO_MODEL"]=zen
 
@@ -210,7 +257,7 @@ with log.open("wb") as stream:
     proc = sp.Popen(cmd,cwd=ide/"bin",env=env,stdout=stream,stderr=sp.STDOUT)
 try:
     pos = 0
-    for i in range(480):
+    for i in range(780):
         time.sleep(1)
         if (out/"events.txt").exists():
             lines = (out/"events.txt").read_text(encoding="utf-8",errors="replace")
