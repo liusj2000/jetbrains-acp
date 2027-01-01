@@ -33,6 +33,15 @@ public final class Scenario implements StartupActivity.DumbAware {
         catch (Exception e) { throw new RuntimeException(e); }
     }
 
+    // IDE navigation/commands require a write-safe context. Keep modal observations
+    // on the Swing queue so that the test can also drive a blocking dialog.
+    static <T> T ideCommand(Callable<T> fn) throws Exception {
+        FutureTask<T> task = new FutureTask<>(fn);
+        com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(task,
+            com.intellij.openapi.application.ModalityState.NON_MODAL);
+        return task.get(30, TimeUnit.SECONDS);
+    }
+
     static <T> T edt(Callable<T> fn) throws Exception {
         FutureTask<T> t = new FutureTask<>(fn);
         SwingUtilities.invokeLater(t);
@@ -74,7 +83,7 @@ public final class Scenario implements StartupActivity.DumbAware {
             window = ToolWindowManager.getInstance(project).getToolWindow("AgentPort");
             return frame!=null && frame.isShowing() && window!=null;
         });
-        edt(()->{
+        ideCommand(()->{
             frame.setExtendedState(Frame.MAXIMIZED_BOTH);
             frame.toFront();
             var file=LocalFileSystem.getInstance().findFileByIoFile(projectDir.resolve("Radio.java").toFile());
@@ -125,7 +134,7 @@ public final class Scenario implements StartupActivity.DumbAware {
             return null;
         });
         for (int attempt=0;attempt<18;attempt++) {
-            Point pt=edt(()->{
+            Point pt=ideCommand(()->{
                 if(!prompt().isShowing() || prompt().getWidth()<40){window.activate(null);return null;}
                 try {
                     Point loc=prompt().getLocationOnScreen();loc.translate(35,20);return loc;
@@ -137,7 +146,7 @@ public final class Scenario implements StartupActivity.DumbAware {
             robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
             Thread.sleep(380);
             if(edt(()->prompt().isFocusOwner()))break;
-            edt(()->{frame.toFront();window.activate(()->prompt().requestFocusInWindow());return null;});
+            ideCommand(()->{frame.toFront();window.activate(()->prompt().requestFocusInWindow());return null;});
         }
         log("TEST focused "+edt(()->prompt().isFocusOwner())+" "+edt(()->frame.isActive()));
         until("prompt focus",5,()->prompt().isFocusOwner());
@@ -172,7 +181,7 @@ public final class Scenario implements StartupActivity.DumbAware {
                 activate();
                 until("Radio.java loaded",55,()->FileEditorManager.getInstance(project).getSelectedTextEditor()!=null);
                 Thread.sleep(2400);
-                edt(()->{window.activate(null);return null;});
+                ideCommand(()->{window.activate(null);return null;});
                 until("composer layout",20,()->prompt().isShowing() && prompt().getWidth()>40);
                 connect();
                 shot("01-connected");
@@ -319,11 +328,11 @@ public final class Scenario implements StartupActivity.DumbAware {
         panel=edt(()->window.getContentManager().getSelectedContent().getComponent());
         until("connect B",50,()->b("send").isEnabled());
         Object second=panel;
-        edt(()->{window.getContentManager().setSelectedContent(window.getContentManager().getContent(0));return null;});
+        ideCommand(()->{window.getContentManager().setSelectedContent(window.getContentManager().getContent(0));return null;});
         panel=a;
         send("ACP_CASE_CANCEL wait for the long trace");
         until("A streaming",25,()->history().contains("WAIT") && b("stop").isEnabled());
-        edt(()->{window.getContentManager().setSelectedContent(window.getContentManager().getContent(1));return null;});
+        ideCommand(()->{window.getContentManager().setSelectedContent(window.getContentManager().getContent(1));return null;});
         panel=second;
         send("ACP_CASE_HELLO parallel diagnostics");
         check(reply().contains("你好，电台") && edt(()->!history().contains("WAIT")&&((JButton)field(a,"stop")).isEnabled()),"parallel B replies while A streams");
@@ -332,7 +341,7 @@ public final class Scenario implements StartupActivity.DumbAware {
         until("A cancelled",20,()->((JButton)field(a,"send")).isEnabled());
         send("ACP_CASE_MEMORY check B");
         check(reply().contains("HISTORY_OK") && edt(()->!history().contains("已取消")),"cancel A keeps B history");
-        edt(()->{window.getContentManager().removeContent(window.getContentManager().getContent(1),true);return null;});
+        ideCommand(()->{window.getContentManager().removeContent(window.getContentManager().getContent(1),true);return null;});
         panel=a;
     }
 
@@ -403,7 +412,7 @@ public final class Scenario implements StartupActivity.DumbAware {
         robot.waitForIdle();
     }
     void verifyUndo(String before, String after) throws Exception {
-        FutureTask<Void> changes=new FutureTask<>(()->{
+        ideCommand(()->{
             var file=LocalFileSystem.getInstance().findFileByIoFile(projectDir.resolve("Radio.java").toFile());
             var editor=FileEditorManager.getInstance(project).getSelectedEditor(file);
             var docs=com.intellij.openapi.fileEditor.FileDocumentManager.getInstance();
@@ -417,9 +426,6 @@ public final class Scenario implements StartupActivity.DumbAware {
             docs.saveDocument(doc);
             return null;
         });
-        com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(changes,
-            com.intellij.openapi.application.ModalityState.NON_MODAL);
-        changes.get(20,TimeUnit.SECONDS);
     }
 
     boolean selectModel(String model) throws Exception {

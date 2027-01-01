@@ -333,6 +333,8 @@ finally:
         raise SystemExit("IDE scenario failed")
 
 idea_log = root/"log/idea.log"
+if not idea_log.is_file():
+    raise SystemExit("Missing IDE log")
 if idea_log.is_file():
     report = idea_log.read_text(encoding="utf-8",errors="replace")
     if "Write-unsafe context!" in report:
