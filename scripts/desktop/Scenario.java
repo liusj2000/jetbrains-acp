@@ -336,6 +336,76 @@ public final class Scenario implements StartupActivity.DumbAware {
         panel=a;
     }
 
+    void choose(String field, String label) throws Exception {
+        edt(()->{
+            JComboBox<?> box=(JComboBox<?>)f(field);
+            for(int i=0;i<box.getItemCount();i++) {
+                if(box.getItemAt(i).toString().trim().equalsIgnoreCase(label)) {
+                    box.setSelectedIndex(i);
+                    return null;
+                }
+            }
+            throw new AssertionError("option missing: "+label);
+        });
+        until("choose "+label,25,()->b("send").isEnabled() &&
+            label.equalsIgnoreCase(((JComboBox<?>)f(field)).getToolTipText()));
+    }
+
+    void preferencesAndQueue() throws Exception {
+        check(selectModel("lab/second"),"second test model");
+        choose("modes","Plan");
+        choose("modes","Build");
+        choose("efforts","High");
+        send("ACP_CASE_EFFORT");
+        check(reply().contains("EFFORT_OK"),"Plan, Build, second model and high effort at endpoint");
+        shot("07-options");
+        String saved=edt(this::id);
+        fresh();
+        switchTo(saved);
+        check(edt(()->"high".equals(((JComboBox<?>)f("efforts")).getToolTipText())
+            &&"lab/second".equals(((JComboBox<?>)f("models")).getToolTipText())),"restore model and effort");
+        edt(()->{
+            prompt().setText("ACP_CASE_HELLO");
+            b("send").doClick(0);
+            prompt().setText("ACP_CASE_QUEUE");
+            b("queue").doClick(0);
+            check(!prompt().isEditable()&&!((JComboBox<?>)f("sessions")).isEnabled(),"queue locks session switch");
+            return null;
+        });
+        until("queued",40,()->b("send").isEnabled()&&history().contains("QUEUED_OK"));
+        edt(()->{
+            prompt().setText("ACP_CASE_HELLO");
+            b("send").doClick(0);
+            prompt().setText("WITHDRAW_DRAFT");
+            b("queue").doClick(0);
+            b("queue").doClick(0);
+            return null;
+        });
+        until("withdraw",35,()->b("send").isEnabled());
+        edt(()->{
+            check(prompt().getText().equals("WITHDRAW_DRAFT")&&!history().contains("WITHDRAW_DRAFT"),
+                "queued follow-up sent in order, withdrawn draft retained");
+            prompt().setText("");
+            return null;
+        });
+    }
+    void verifyUndo(String before, String after) throws Exception {
+        edt(()->{
+            var file=LocalFileSystem.getInstance().findFileByIoFile(projectDir.resolve("Radio.java").toFile());
+            var editor=FileEditorManager.getInstance(project).getSelectedEditor(file);
+            var docs=com.intellij.openapi.fileEditor.FileDocumentManager.getInstance();
+            var doc=docs.getDocument(file);
+            var manager=com.intellij.openapi.command.undo.UndoManager.getInstance(project);
+            check(editor!=null && doc!=null && manager.isUndoAvailable(editor),"IDE undo available");
+            manager.undo(editor);
+            check(doc.getText().trim().equals(before.trim()),"undo restored original editor text");
+            manager.redo(editor);
+            check(doc.getText().trim().equals(after.trim()),"redo restored new value");
+            docs.saveDocument(doc);
+            return null;
+        });
+    }
+
     boolean selectModel(String model) throws Exception {
         List<?> ids=edt(()->(List<?>)f("modelIds"));
         int index=ids.indexOf(model);
@@ -377,9 +447,17 @@ public final class Scenario implements StartupActivity.DumbAware {
             if(list==null)throw new AssertionError("unverified target");
             var all=com.intellij.openapi.editor.EditorFactory.getInstance().getAllEditors();
             String expected=old.replace("TIMEOUT_MS = 1000","TIMEOUT_MS = "+digits).trim();
-            boolean verified=java.util.Arrays.stream(all).anyMatch(e->e.getComponent().isShowing()
-                && SwingUtilities.getWindowAncestor(e.getComponent())==d && e.getDocument().getText().trim().equals(expected));
-            check(verified,"reviewed exactly one expected timeout replacement");
+            var reviewed=java.util.Arrays.stream(all).filter(e->e.getComponent().isShowing()
+                && SwingUtilities.getWindowAncestor(e.getComponent())==d && e.getDocument().getText().trim().equals(expected)).findFirst().orElseThrow(()->new AssertionError("Unexpected edit draft"));
+            log("PASS reviewed exactly one expected timeout replacement");
+            if(File.separatorChar=='/') {
+                var doc=reviewed.getDocument();
+                button("还原此段").doClick(0);
+                check(doc.getText().trim().equals(old.trim()),"restore hunk in preview");
+                button("采用此段").doClick(0);
+                check(doc.getText().trim().equals(expected),"reapply hunk in preview");
+                check(Files.readString(file).equals(old),"preview did not change source");
+            }
             click(button("IDEA 写入并拒绝原请求"));return null;
         });
         until("verified confirmation",12,()->button("确认")!=null && visible(JTextArea.class,t->t.getText().contains("由 IDEA 写入")&&t.getText().contains("Radio.java"))!=null);
@@ -387,6 +465,7 @@ public final class Scenario implements StartupActivity.DumbAware {
         until("write through IDEA",25,()->diffDialog()==null && b("send").isEnabled());
         check(Files.readString(file).trim().equals(old.replace("TIMEOUT_MS = 1000","TIMEOUT_MS = "+digits).trim()),"IDEA saved exactly expected patch");
         shot("10-saved");
+        if(File.separatorChar=='/') verifyUndo(old,Files.readString(file));
     }
     void scenario() throws Exception {
         String digits=Integer.toString(ThreadLocalRandom.current().nextInt(3200,8900));
@@ -401,12 +480,17 @@ public final class Scenario implements StartupActivity.DumbAware {
         historyCases();
         parallel();
         fresh();
+        if(File.separatorChar=='/') {
+            preferencesAndQueue();
+            fresh();
+        }
         boolean recognized=false;
         String observed="";
         int attempt=0;
         for(String model : List.of("opencode/mimo-v2.6-flash-free",System.getenv("RADIO_MODEL"),"cpu/qwen3-vl")){
             if(attempt++>0) fresh();
             if(model.startsWith("cpu/")){
+                if(File.separatorChar=='/') break;
                 until("local vision fallback",170,()->Files.exists(out.resolve("cpu-ready.txt"))||Files.exists(out.resolve("cpu-failed.txt")));
                 if(!Files.exists(out.resolve("cpu-ready.txt")))break;
             }

@@ -1,4 +1,4 @@
-"""Dedicated hosted Windows runner only. No personal accounts, keys or project files."""
+"""Dedicated hosted desktop runner only. No personal accounts, keys or project files."""
 import hashlib
 import json
 import os
@@ -11,11 +11,16 @@ import tempfile
 import time
 import zipfile
 
-if os.name != "nt" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted" or os.getenv("GITHUB_ACTIONS") != "true":
-    raise SystemExit("Use a disposable hosted Windows runner")
+import platform
+import signal
+
+windows = os.name == "nt"
+if (not windows and sys.platform != "linux") or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted" or os.getenv("GITHUB_ACTIONS") != "true":
+    raise SystemExit("Use a disposable hosted Windows or Linux runner")
 scripts = Path(__file__).resolve().parent
 sys.path.insert(0, str(scripts.parent))
-oc_download = runpy.run_path(str(scripts.parent / "ci-windows.py"))["download"]
+def tool(name):
+    return name+".exe" if windows else name
 out = Path("build/desktop-evidence").resolve()
 out.mkdir(parents=True, exist_ok=True)
 root = Path(tempfile.mkdtemp(prefix="radio-", dir=os.environ["RUNNER_TEMP"]))
@@ -26,15 +31,15 @@ home = root / "profile"
 for path in (project / ".idea", config / "options", plugins, home / "oc", home / "Desktop", home / "Documents"):
     path.mkdir(parents=True)
 jdk = Path(os.environ["JAVA_HOME"]) / "bin"
-java = sp.check_output([jdk/"javac.exe", "-version"], stderr=sp.STDOUT, text=True).strip()
+java = sp.check_output([jdk/tool("javac"), "-version"], stderr=sp.STDOUT, text=True).strip()
 print("TEST compiler", java)
 level = java.split()[1].split(".")[0]
 build = {"11":"213", "17":"233"}[level]
-print("HOST", sys.getwindowsversion(), "Java", jdk)
+print("HOST", platform.platform(), "Java", jdk)
 
 def fetch(url, name, sha=None):
     dest = root / name
-    sp.run(["curl.exe", "-fsSL", "--retry", "2", "--max-time", "300", "-o", str(dest), url], check=True)
+    sp.run([tool("curl"), "-fsSL", "--retry", "2", "--max-time", "300", "-o", str(dest), url], check=True)
     if sha:
         digest = hashlib.sha256()
         with dest.open("rb") as src:
@@ -45,11 +50,18 @@ def fetch(url, name, sha=None):
             raise ValueError("checksum mismatch " + name)
     return dest
 
-oc = oc_download("2.7.0", root)
+if windows:
+    oc = runpy.run_path(str(scripts.parent / "ci-windows.py"))["download"]("2.7.0", root)
+else:
+    tarball = fetch("https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-linux-x64.tar.gz",
+                    "opencode.tar.gz","da3079ad0a80fa2c4c751ac5a14e1d6f7877f2529cbc417a039fe563e7171c60")
+    sp.run(["tar","-xzf",tarball,"-C",root,"opencode"],check=True)
+    oc = root / "opencode"
+print("TEST OpenCode",sp.check_output([oc,"--version"],text=True,cwd=project,timeout=30).strip())
 env = {k:v for k,v in os.environ.items() if k.upper() in (
     "SYSTEMROOT","COMSPEC","WINDIR","PATH","PATHEXT","TEMP","TMP","JAVA_HOME","SYSTEMDRIVE",
     "PROGRAMDATA","PROGRAMFILES","PROGRAMFILES(X86)","PROCESSOR_ARCHITECTURE","NUMBER_OF_PROCESSORS",
-    "PUBLIC","COMMONPROGRAMFILES","COMPUTERNAME","USERNAME","LOCALAPPDATA","APPDATA","USERPROFILE")}
+    "DISPLAY","XAUTHORITY","LANG","LC_ALL","USER","PUBLIC","COMMONPROGRAMFILES","COMPUTERNAME","USERNAME","LOCALAPPDATA","APPDATA","USERPROFILE")}
 env.update(HOME=str(home), OPENCODE_TEST_HOME=str(home), OPENCODE_CONFIG_DIR=str(home / "oc"),
            OPENCODE_DB=str(home / "opencode.db"), OPENCODE_FLAGS="-full_codemode",
            OPENCODE_DISABLE_AUTOUPDATE="true", OPENCODE_DISABLE_FILEWATCHER="true",
@@ -90,8 +102,8 @@ def compile_test(ms):
     }
 }
 ''')
-    sp.run([jdk/"javac.exe","-proc:none","Radio.java","Check.java"],cwd=work,env=env,check=True)
-    tested = sp.run([jdk/"java.exe","Check",str(ms)],cwd=work,env=env,stderr=sp.PIPE)
+    sp.run([jdk/tool("javac"),"-proc:none","Radio.java","Check.java"],cwd=work,env=env,check=True)
+    tested = sp.run([jdk/tool("java"),"Check",str(ms)],cwd=work,env=env,stderr=sp.PIPE)
     if tested.returncode and b'AssertionError: elapsed=1000' not in tested.stderr:
         raise RuntimeError(tested.stderr)
     return tested.returncode
@@ -99,7 +111,14 @@ def compile_test(ms):
 if compile_test(3000) != 1:
     raise RuntimeError("expected regression not reproduced")
 print("PASS original timeout reproduced")
-if level == "11":
+if not windows:
+    version = {"11":"2021.3", "17":"2023.3"}[level]
+    url = f"https://download.jetbrains.com/idea/ideaIC-{version}.tar.gz"
+    digest = fetch(url+".sha256","idea.sha256").read_text().strip().split()[0]
+    archive = fetch(url,"idea.tar.gz",digest)
+    (root/"IDE").mkdir()
+    sp.run(["tar","-xzf",archive,"-C",root/"IDE","--strip-components=1"],check=True)
+elif level == "11":
     url = "https://download.jetbrains.com/idea/ideaIC-2021.3.win.zip"
     sha = "5fa3d55f858d8d62a9d23c1395bcf576ecfd0411551dbaa140f6e702aac96d0b"
     ide_zip = fetch(url, "idea.zip", sha)
@@ -111,8 +130,9 @@ else:
     except sp.CalledProcessError:
         ide_zip = fetch("https://www.jetbrains.com/intellij-repository/releases/com/jetbrains/intellij/idea/ideaIC/2023.3/ideaIC-2023.3.zip",
                         "idea.zip","eb9993202e137a3cbea81fcd42235ed5519055ab1aa58c3b0b724fb68c22f6d3")
-with zipfile.ZipFile(ide_zip) as z:
-    z.extractall(root/"IDE")
+if windows:
+    with zipfile.ZipFile(ide_zip) as z:
+        z.extractall(root/"IDE")
 ide = next((root/"IDE").rglob("product-info.json")).parent
 print("IDE", ide, (ide/"build.txt").read_text(), "bundled JBR", (ide/"jbr").exists())
 if len(sys.argv) > 1:
@@ -131,10 +151,10 @@ else:
     shutil.copytree(src/"icons", compiled/"icons")
     jar = plugins/"AgentPort/lib/development.jar"
     jar.parent.mkdir(parents=True)
-    sp.run([jdk/"javac.exe","--release",level,"-encoding","UTF-8","-proc:none","-cp",str(ide/"lib/*"),
+    sp.run([jdk/tool("javac"),"--release",level,"-encoding","UTF-8","-proc:none","-cp",str(ide/"lib/*"),
             "-d",compiled,*Path("src/legacy/java").rglob("*.java")],check=True)
-    sp.run([jdk/"jar.exe","cf",jar,"-C",compiled,"."],check=True)
-    print("TEST compiled development sources for Windows")
+    sp.run([jdk/tool("jar"),"cf",jar,"-C",compiled,"."],check=True)
+    print("TEST compiled development sources")
 classes = root / "classes"
 (classes/"META-INF").mkdir(parents=True)
 (classes/"META-INF/plugin.xml").write_text(f'''<idea-plugin>
@@ -145,8 +165,8 @@ classes = root / "classes"
 </idea-plugin>''')
 driver = plugins / "RadioQA/lib/scenario.jar"
 driver.parent.mkdir(parents=True)
-sp.run([jdk/"javac.exe","-proc:none","-encoding","UTF-8","-cp",str(ide/"lib/*"),"-d",classes,scripts/"Scenario.java"],check=True)
-sp.run([jdk/"jar.exe","cf",driver,"-C",classes,"."], check=True)
+sp.run([jdk/tool("javac"),"-proc:none","-encoding","UTF-8","-cp",str(ide/"lib/*"),"-d",classes,scripts/"Scenario.java"],check=True)
+sp.run([jdk/tool("jar"),"cf",driver,"-C",classes,"."], check=True)
 (config/"options"/"other.xml").write_text('<application><component name="GeneralSettings"><option name="showTipsOnStartup" value="false" /></component></application>')
 env.update(RADIO_BUILD=build, RADIO_JAVA=level, RADIO_EXE=str(oc), RADIO_PROJECT=str(project), RADIO_EVIDENCE=str(out))
 # JetBrains intellij-ui-test-robot IdeLauncher defaults, only for this disposable UI test.
@@ -156,17 +176,20 @@ opts = ["-Djb.privacy.policy.text=<!--999.999-->", "-Didea.config.path="+config.
         "-Didea.is.integration.test=true", "-Didea.trust.all.projects=true", "-Djb.consents.confirmation.enabled=false",
         "-Didea.no.platform.update=true", "-Didea.auto.reload.plugins=false", "-Dide.no.platform.update=true",
         "-Dide.mac.message.dialogs.as.sheets=false", "-Dide.ui.scale=1.0", "-Dfile.encoding=UTF-8"]
-runtime = ide / "jbr/bin/java.exe"
+runtime = ide / "jbr/bin" / tool("java")
 if not runtime.exists():
-    runtime = jdk / "java.exe"
+    runtime = jdk / tool("java")
 product = json.loads((ide/"product-info.json").read_text(encoding="utf-8-sig"))
-launch = next(x for x in product["launch"] if x["os"] == "Windows")
-vm = [arg.replace("%IDE_HOME%",str(ide)).replace("$IDE_HOME", str(ide)) for arg in launch.get("additionalJvmArguments", [])]
+launch = next(x for x in product["launch"] if x["os"] == ("Windows" if windows else "Linux"))
+vm = [arg.replace("%IDE_HOME%",str(ide)).replace("$IDE_HOME", str(ide)).replace("$IDEA_HOME", str(ide)) for arg in launch.get("additionalJvmArguments", [])]
 vm = [arg for arg in vm if not arg.startswith("-Djava.system.class.loader=")]
 jars = launch.get("bootClassPathJarNames")
 cp = os.pathsep.join(str(ide/"lib"/x) for x in jars) if jars else str(ide/"lib/*")
 if level == "11":
     vm.extend(["-Didea.platform.prefix=Idea", "-Didea.paths.selector=IdeaIC2021.3"])
+if not windows:
+    vm.extend(["-Didea.home.path="+str(ide), "-Djava.awt.headless=false",
+               "-Djna.boot.library.path="+str(ide/"lib/jna/amd64")])
 
 import threading
 from test_opencode import Model, ThreadingHTTPServer
@@ -212,6 +235,9 @@ def provider(port):
                            "cost":{"input":0,"output":0},"limit":{"context":65536,"output":2048}}},
         "settings":{"apiKey":"local-only","baseURL":"http://127.0.0.1:%d/v1"%port}}
 providers={"lab":provider(lab.server_port)}
+if not windows:
+    providers["lab"]["models"]["second"] = dict(providers["lab"]["models"]["replay"], name="Second",
+        variants=[{"id": k, "body":{"reasoning_effort":k}} for k in ("low","high")])
 providers["opencode"]={"models":{name:{"capabilities":{"input":["text","image"],"output":["text"]}}
                                       for name in ("mimo-v2.6-flash-free","nemotron-3.5-super-vl-free")}}
 
@@ -252,13 +278,14 @@ def optional_cpu():
     except Exception as exc:
         print("MODEL optional local fallback failed",exc)
         (out/"cpu-failed.txt").write_text("failed")
-threading.Thread(target=optional_cpu,daemon=True).start()
-providers["cpu"]=provider(18546)
-providers["cpu"]["name"]="Qwen CPU"
-m=providers["cpu"]["models"].pop("replay")
-m.update(name="Qwen3-VL-2B-Instruct",limit={"context":16384,"output":256})
-m["capabilities"]["input"]=["text","image"]
-providers["cpu"]["models"]["qwen3-vl"]=m
+if windows:
+    threading.Thread(target=optional_cpu,daemon=True).start()
+    providers["cpu"]=provider(18546)
+    providers["cpu"]["name"]="Qwen CPU"
+    m=providers["cpu"]["models"].pop("replay")
+    m.update(name="Qwen3-VL-2B-Instruct",limit={"context":16384,"output":256})
+    m["capabilities"]["input"]=["text","image"]
+    providers["cpu"]["models"]["qwen3-vl"]=m
 
 configure("lab/replay",providers)
 env["RADIO_MODEL"]=zen
@@ -268,7 +295,7 @@ cmd = [runtime, "-Xmx2200m", "-Djava.system.class.loader=com.intellij.util.lang.
 print("IDE launch",runtime, launch.get("arch"))
 log = root/"stdout.txt"
 with log.open("wb") as stream:
-    proc = sp.Popen(cmd,cwd=ide/"bin",env=env,stdout=stream,stderr=sp.STDOUT)
+    proc = sp.Popen(cmd,cwd=ide/"bin",env=env,stdout=stream,stderr=sp.STDOUT,start_new_session=not windows)
 try:
     pos = 0
     for i in range(780):
@@ -278,13 +305,21 @@ try:
             if len(lines)>pos:
                 print(lines[pos:].rstrip())
                 pos = len(lines)
-        elif i == 55:
+        elif windows and i == 55:
             sp.run(["powershell","-NoProfile","-Command","Get-Process -Id "+str(proc.pid)+" | Select-Object MainWindowTitle,Responding"])
         if (out/"result.txt").exists() or proc.poll() is not None or (i>115 and not pos):
             break
 finally:
     if proc.poll() is None:
-        sp.run(["taskkill.exe","/PID",str(proc.pid),"/T","/F"],capture_output=True)
+        if windows:
+            sp.run([tool("taskkill"),"/PID",str(proc.pid),"/T","/F"],capture_output=True)
+        else:
+            os.killpg(proc.pid, signal.SIGTERM)
+            try:
+                proc.wait(10)
+            except sp.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
     if not (out/"result.txt").exists() or (out/"result.txt").read_text().strip() != "OK":
         print(log.read_text(encoding="utf-8", errors="replace")[-2100:])
         idea_log=root/"log/idea.log"

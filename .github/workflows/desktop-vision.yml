@@ -10,7 +10,7 @@ permissions:
   contents: read
 jobs:
   desktop:
-    if: github.repository == 'liusj2000/jetbrains-acp' && github.ref == 'refs/heads/2021' && !contains(github.event.head_commit.message, '[desktop]')
+    if: github.repository == 'liusj2000/jetbrains-acp' && github.ref == 'refs/heads/2021' && !contains(github.event.head_commit.message, '[desktop]') && !contains(github.event.head_commit.message, '[linux-desktop]')
     runs-on: windows-2025
     timeout-minutes: 23
     steps:
