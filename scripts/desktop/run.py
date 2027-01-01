@@ -329,6 +329,14 @@ finally:
             print("\n".join(lines[-8:])[-1200:])
         raise SystemExit("IDE scenario failed")
 
+idea_log = root/"log/idea.log"
+if idea_log.is_file():
+    report = idea_log.read_text(encoding="utf-8",errors="replace")
+    if "Write-unsafe context!" in report:
+        at=report.index("Write-unsafe context!")
+        print(report[at:at+4500])
+        raise SystemExit("IDE reported write-unsafe context")
+    print("PASS no write-unsafe context in IDE log")
 ms = int((out/"target.txt").read_text())
 if not 3200 <= ms < 8900:
     raise AssertionError("unexpected target")

@@ -389,8 +389,21 @@ public final class Scenario implements StartupActivity.DumbAware {
             return null;
         });
     }
+    void clickDiff(String label) throws Exception {
+        Point pos=edt(()->{
+            AbstractButton target=button(label);
+            if(target==null || !target.isEnabled()) throw new AssertionError("Cannot click "+label);
+            Point location=target.getLocationOnScreen();
+            location.translate(target.getWidth()/2,target.getHeight()/2);
+            return location;
+        });
+        robot.mouseMove(pos.x,pos.y);
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+        robot.waitForIdle();
+    }
     void verifyUndo(String before, String after) throws Exception {
-        edt(()->{
+        FutureTask<Void> changes=new FutureTask<>(()->{
             var file=LocalFileSystem.getInstance().findFileByIoFile(projectDir.resolve("Radio.java").toFile());
             var editor=FileEditorManager.getInstance(project).getSelectedEditor(file);
             var docs=com.intellij.openapi.fileEditor.FileDocumentManager.getInstance();
@@ -404,6 +417,9 @@ public final class Scenario implements StartupActivity.DumbAware {
             docs.saveDocument(doc);
             return null;
         });
+        com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater(changes,
+            com.intellij.openapi.application.ModalityState.nonModal());
+        changes.get(20,TimeUnit.SECONDS);
     }
 
     boolean selectModel(String model) throws Exception {
@@ -441,27 +457,30 @@ public final class Scenario implements StartupActivity.DumbAware {
             return;
         }
         // Restrict even the automated confirmation to this exact fixture and one expected draft.
-        edt(()->{
+        String expected=old.replace("TIMEOUT_MS = 1000","TIMEOUT_MS = "+digits).trim();
+        var doc=edt(()->{
             Dialog d=diffDialog();
             JComboBox<?> list=find(d,JComboBox.class,box->box.getItemCount()==1 && box.getItemAt(0).toString().endsWith("Radio.java"));
             if(list==null)throw new AssertionError("unverified target");
             var all=com.intellij.openapi.editor.EditorFactory.getInstance().getAllEditors();
-            String expected=old.replace("TIMEOUT_MS = 1000","TIMEOUT_MS = "+digits).trim();
             var reviewed=java.util.Arrays.stream(all).filter(e->e.getComponent().isShowing()
                 && SwingUtilities.getWindowAncestor(e.getComponent())==d && e.getDocument().getText().trim().equals(expected)).findFirst().orElseThrow(()->new AssertionError("Unexpected edit draft"));
             log("PASS reviewed exactly one expected timeout replacement");
-            if(File.separatorChar=='/') {
-                var doc=reviewed.getDocument();
-                button("还原此段").doClick(0);
-                check(doc.getText().trim().equals(old.trim()),"restore hunk in preview");
-                button("采用此段").doClick(0);
-                check(doc.getText().trim().equals(expected),"reapply hunk in preview");
-                check(Files.readString(file).equals(old),"preview did not change source");
-            }
-            click(button("IDEA 写入并拒绝原请求"));return null;
+            return reviewed.getDocument();
         });
+        if(File.separatorChar=='/') {
+            clickDiff("还原此段");
+            until("restore hunk",8,()->doc.getText().trim().equals(old.trim()));
+            log("PASS restore hunk in preview");
+            clickDiff("采用此段");
+            until("reapply hunk",8,()->doc.getText().trim().equals(expected));
+            log("PASS reapply hunk in preview");
+            check(Files.readString(file).equals(old),"preview did not change source");
+            clickDiff("IDEA 写入并拒绝原请求");
+        } else edt(()->{ click(button("IDEA 写入并拒绝原请求"));return null; });
         until("verified confirmation",12,()->button("确认")!=null && visible(JTextArea.class,t->t.getText().contains("由 IDEA 写入")&&t.getText().contains("Radio.java"))!=null);
-        edt(()->{click(button("确认"));return null;});
+        if(File.separatorChar=='/') clickDiff("确认");
+        else edt(()->{click(button("确认"));return null;});
         until("write through IDEA",25,()->diffDialog()==null && b("send").isEnabled());
         check(Files.readString(file).trim().equals(old.replace("TIMEOUT_MS = 1000","TIMEOUT_MS = "+digits).trim()),"IDEA saved exactly expected patch");
         shot("10-saved");
